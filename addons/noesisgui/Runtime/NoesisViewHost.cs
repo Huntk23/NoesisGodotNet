@@ -4,7 +4,7 @@ using Godot;
 namespace NoesisGodot;
 
 /// <summary>
-/// The node-agnostic core of a hosted Noesis view: XAML loading, view/renderer lifecycle, per-frame rendering into an ImageTexture,
+/// The node-agnostic core of a hosted Noesis view: XAML loading, view/renderer lifecycle, per-frame rendering into a texture,
 /// hot-reload, disposal. NoesisView (2D Control) and NoesisView3D (world-space panel) both wrap this.
 /// </summary>
 public sealed class NoesisViewHost : IDisposable
@@ -15,11 +15,14 @@ public sealed class NoesisViewHost : IDisposable
 
     public Noesis.FrameworkElement Root { get; private set; }
 
-    /// <summary>The rendered frame. The instance is replaced on resize — re-read after RenderFrame().</summary>
+    /// <summary>The rendered frame, or null before the first RenderFrame(). It stays the same object until Dispose(), also when the size changes.</summary>
     public Texture2D Texture { get; private set; }
 
     /// <summary>How many frames were drawn. It stands still while the UI does not change.</summary>
     internal long DrawnFrames { get; private set; }
+
+    /// <summary>Whether RenderFrame() still has something to draw. It waits while Godot draws nothing, for example in a minimized window.</summary>
+    internal bool HasPendingFrame => IsValid && _hasChanges;
 
     /// <summary>True when the backend output is bottom-up; the displaying node compensates with FlipV or a UV transform.</summary>
     public bool OutputIsFlipped => _backend?.OutputIsFlipped ?? false;
@@ -36,7 +39,7 @@ public sealed class NoesisViewHost : IDisposable
     private object _viewModel;
     private string _ownerName = "";
     private bool _isActive;
-    private bool _renderRequired; // the target or the view is new, so draw even when Noesis reports no changes
+    private bool _hasChanges; // the texture does not show the current state of the view
 
     /// <summary>WPF-style DataContext for the root element. Can be set before Init.</summary>
     public object ViewModel
@@ -145,7 +148,7 @@ public sealed class NoesisViewHost : IDisposable
         View = view;
         _backend = backend;
         _startTicksMs = Time.GetTicksMsec();
-        _renderRequired = true;
+        _hasChanges = true;
         NoesisHotReload.Register(this);
         return true;
     }
@@ -158,21 +161,41 @@ public sealed class NoesisViewHost : IDisposable
             return false;
         }
 
-        double t = (Time.GetTicksMsec() - _startTicksMs) / 1000.0;
-        bool forceRender = _renderRequired;
-        _renderRequired = true; // stays set if the backend throws halfway through a frame
-        if (_backend.RenderFrame(View, t, forceRender))
+        Noesis.View view = View;
+        INoesisRenderBackend backend = _backend;
+        bool draw = false;
+        backend.BeginContext();
+        try
         {
+            view.Update((Time.GetTicksMsec() - _startTicksMs) / 1000.0);
+            if (view == View) // an event handler in the UI can close or reload the view
+            {
+                _hasChanges |= view.Renderer.UpdateRenderTree();
+                draw = _hasChanges && backend.CanDraw;
+                if (draw)
+                {
+                    backend.Draw(view.Renderer);
+                }
+            }
+        }
+        finally
+        {
+            backend.EndContext();
+        }
+
+        if (draw)
+        {
+            backend.Publish();
+            Texture = backend.Texture;
+            _hasChanges = false;
             DrawnFrames++;
         }
 
-        Texture = _backend.Texture;
-        _renderRequired = Texture == null;
         return Texture != null;
     }
 
     /// <summary>Draws the next frame even when Noesis reports no changes.</summary>
-    public void InvalidateFrame() => _renderRequired = true;
+    public void InvalidateFrame() => _hasChanges = true;
 
     /// <summary>Changes the surface size and scale (see Init). Returns false if both stay the same.</summary>
     public bool Resize(Vector2I size, float scale = 1f)
@@ -199,7 +222,7 @@ public sealed class NoesisViewHost : IDisposable
         _size = size;
         View.SetSize(_size.X, _size.Y);
         _backend.Resize(_size.X, _size.Y);
-        _renderRequired = true;
+        _hasChanges = true;
     }
 
     /// <summary>
@@ -277,7 +300,7 @@ public sealed class NoesisViewHost : IDisposable
         Noesis.View previousView = View;
         Root = newRoot;
         View = newView;
-        _renderRequired = true;
+        _hasChanges = true;
         TryShutdownRenderer(previousView, _backend, "previous view shutdown after reload");
         ReloadSucceeded?.Invoke();
     }
@@ -298,6 +321,7 @@ public sealed class NoesisViewHost : IDisposable
     private Noesis.View CreateView(Noesis.FrameworkElement root)
     {
         Noesis.View view = Noesis.GUI.CreateView(root);
+        view.SetFlags(Noesis.RenderFlags.PPAA); // smooth edges; no backend uses multisampling
         view.SetScale(_scale);
         view.SetSize(_size.X, _size.Y);
         return view;

@@ -45,20 +45,22 @@ internal sealed class NoesisRenderBackendResult
 /// <summary>Owns backend capability probing, deterministic candidate ordering, initialization, and fallback.</summary>
 internal static class NoesisRenderBackendFactory
 {
-    internal static IReadOnlyList<NoesisRenderBackendKind> GetCandidateOrder(NoesisHostPlatform platform, bool zeroCopyEnabled, bool sharedOpenGlSupported, bool vulkanInteropSupported)
+    internal static IReadOnlyList<NoesisRenderBackendKind> GetCandidateOrder(NoesisHostPlatform platform, bool zeroCopyEnabled, bool nativeSupported, bool sharedOpenGlSupported)
     {
         var candidates = new List<NoesisRenderBackendKind>(3);
+
+        // Without zero-copy, the native backend is still better than nothing on platforms that have no other one.
+        bool hasReadback = platform is NoesisHostPlatform.Windows or NoesisHostPlatform.Linux;
+        if (nativeSupported && (zeroCopyEnabled || !hasReadback))
+        {
+            candidates.Add(NoesisRenderBackendKind.Native);
+        }
 
         if (platform == NoesisHostPlatform.Windows)
         {
             if (zeroCopyEnabled && sharedOpenGlSupported)
             {
                 candidates.Add(NoesisRenderBackendKind.SharedOpenGl);
-            }
-
-            if (zeroCopyEnabled && vulkanInteropSupported)
-            {
-                candidates.Add(NoesisRenderBackendKind.VulkanOpenGlInterop);
             }
 
             candidates.Add(NoesisRenderBackendKind.WindowsOpenGlReadback);
@@ -74,23 +76,20 @@ internal static class NoesisRenderBackendFactory
     public static NoesisRenderBackendResult Create(int width, int height, string ownerName, bool zeroCopyEnabled)
     {
         NoesisHostPlatform platform = DetectPlatform();
-        NoesisBackendProbe sharedOpenGl = NoesisBackendProbe.Unsupported("Shared OpenGL was not probed.");
-        NoesisBackendProbe vulkanInterop = NoesisBackendProbe.Unsupported("Vulkan/OpenGL interop was not probed.");
+        NoesisBackendProbe native = GodotRenderDevice.Probe();
+        NoesisBackendProbe sharedOpenGl = platform == NoesisHostPlatform.Windows && zeroCopyEnabled
+            ? SharedGLBackend.Probe()
+            : NoesisBackendProbe.Unsupported("Shared OpenGL was not probed.");
 
-        if (platform == NoesisHostPlatform.Windows && zeroCopyEnabled)
-        {
-            sharedOpenGl = SharedGLBackend.Probe();
-            vulkanInterop = VkSharedGLBackend.Probe();
-        }
-
-        IReadOnlyList<NoesisRenderBackendKind> candidates = GetCandidateOrder(platform, zeroCopyEnabled, sharedOpenGl.IsSupported, vulkanInterop.IsSupported);
+        IReadOnlyList<NoesisRenderBackendKind> candidates = GetCandidateOrder(platform, zeroCopyEnabled, native.IsSupported, sharedOpenGl.IsSupported);
         if (candidates.Count == 0)
         {
-            string detail = platform == NoesisHostPlatform.MacOs ? "No macOS render backend is available yet." : "No render backend is available on this operating system.";
+            string detail = $"This platform has no OpenGL fallback, and native rendering is unavailable: {native.Reason}";
             var status = NoesisRenderingStatus.Unavailable(detail);
             return NoesisRenderBackendResult.Failure(status, new PlatformNotSupportedException(detail));
         }
 
+        string driver = RenderingServer.GetCurrentRenderingDriverName();
         var failures = new List<string>();
         Exception lastError = null;
 
@@ -105,20 +104,20 @@ internal static class NoesisRenderBackendFactory
             catch (Exception exception)
             {
                 lastError = exception;
-                failures.Add($"{NoesisRenderingStatus.GetBackendName(kind)} initialization failed: {exception.Message}");
+                failures.Add($"{NoesisRenderingStatus.GetBackendName(kind, driver)} initialization failed: {exception.Message}");
                 TryDispose(backend, ownerName);
 
                 if (index + 1 < candidates.Count)
                 {
-                    string nextName = NoesisRenderingStatus.GetBackendName(candidates[index + 1]);
+                    string nextName = NoesisRenderingStatus.GetBackendName(candidates[index + 1], driver);
                     GD.PushWarning($"[NoesisGUI] {ownerName}: {failures[^1]}; trying {nextName}.");
                 }
 
                 continue;
             }
 
-            string detail = BuildSelectionDetail(platform, zeroCopyEnabled, sharedOpenGl, vulkanInterop, kind, failures);
-            NoesisRenderingStatus status = NoesisRenderingStatus.Ready(kind, detail);
+            string detail = BuildSelectionDetail(platform, zeroCopyEnabled, native, sharedOpenGl, kind, failures);
+            NoesisRenderingStatus status = NoesisRenderingStatus.Ready(kind, detail, driver);
             GD.Print($"[NoesisGUI] {ownerName}: {status}");
             return NoesisRenderBackendResult.Success(backend, status);
         }
@@ -129,33 +128,27 @@ internal static class NoesisRenderBackendFactory
         return NoesisRenderBackendResult.Failure(failureStatus, error);
     }
 
-    private static string BuildSelectionDetail(NoesisHostPlatform platform, bool zeroCopyEnabled, NoesisBackendProbe sharedOpenGl, NoesisBackendProbe vulkanInterop, NoesisRenderBackendKind selected, IReadOnlyCollection<string> failures)
+    private static string BuildSelectionDetail(NoesisHostPlatform platform, bool zeroCopyEnabled, NoesisBackendProbe native, NoesisBackendProbe sharedOpenGl, NoesisRenderBackendKind selected, IReadOnlyCollection<string> failures)
     {
-        if (selected is NoesisRenderBackendKind.SharedOpenGl or NoesisRenderBackendKind.VulkanOpenGlInterop)
-        {
-            return failures.Count == 0 ? "" : string.Join(" ", failures);
-        }
-
         var details = new List<string>(failures);
-        if (!zeroCopyEnabled)
+        if (!NoesisRenderingStatus.IsZeroCopyBackend(selected))
         {
-            details.Add("Zero-copy is disabled by 'noesis_gui/rendering/zero_copy'.");
-        }
-        else if (platform == NoesisHostPlatform.Windows)
-        {
-            if (!sharedOpenGl.IsSupported)
+            if (!zeroCopyEnabled)
             {
-                details.Add($"Shared OpenGL unavailable: {sharedOpenGl.Reason}");
+                details.Add("Zero-copy is disabled by 'noesis_gui/rendering/zero_copy'.");
             }
+            else
+            {
+                if (!native.IsSupported)
+                {
+                    details.Add($"Native rendering unavailable: {native.Reason}");
+                }
 
-            if (!vulkanInterop.IsSupported)
-            {
-                details.Add($"Vulkan/OpenGL interop unavailable: {vulkanInterop.Reason}");
+                if (platform == NoesisHostPlatform.Windows && !sharedOpenGl.IsSupported)
+                {
+                    details.Add($"Shared OpenGL unavailable: {sharedOpenGl.Reason}");
+                }
             }
-        }
-        else if (platform == NoesisHostPlatform.Linux)
-        {
-            details.Add("No Linux zero-copy backend is available yet.");
         }
 
         return string.Join(" ", details);
@@ -163,8 +156,8 @@ internal static class NoesisRenderBackendFactory
 
     private static INoesisRenderBackend CreateBackend(NoesisRenderBackendKind kind) => kind switch
     {
+        NoesisRenderBackendKind.Native => new RenderingDeviceBackend(),
         NoesisRenderBackendKind.SharedOpenGl => new SharedGLBackend(),
-        NoesisRenderBackendKind.VulkanOpenGlInterop => new VkSharedGLBackend(),
         NoesisRenderBackendKind.WindowsOpenGlReadback => new GLReadbackBackend(WglContext.GetIsolated),
         NoesisRenderBackendKind.LinuxEglReadback => new GLReadbackBackend(EglContext.Get),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown Noesis render backend."),

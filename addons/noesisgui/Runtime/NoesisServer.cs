@@ -58,6 +58,9 @@ public static class NoesisServer
                 }
             });
 
+            // Exceptions in .NET code that Noesis calls (event handlers, converters, bindings) do not reach the caller. Without this they are lost.
+            Noesis.Error.SetUnhandledCallback(exception => GD.PushError($"[NoesisGUI] {exception}"));
+
             if (!OS.IsDebugBuild())
             {
                 // Both are development tools. The Inspector opens a network port that anyone on the player's network could connect to.

@@ -11,10 +11,6 @@ public sealed class NoesisRenderingStatusTests
             "Shared OpenGL", "Shared OpenGL selected (zero-copy)"
         },
         {
-            NoesisRenderBackendKind.VulkanOpenGlInterop, NoesisRenderTransferMode.ZeroCopy, true,
-            "Vulkan/OpenGL interop", "Vulkan/OpenGL interop selected (zero-copy)"
-        },
-        {
             NoesisRenderBackendKind.WindowsOpenGlReadback, NoesisRenderTransferMode.CpuReadback, false,
             "Windows offscreen OpenGL", "Windows offscreen OpenGL selected (CPU readback)"
         },
@@ -38,6 +34,23 @@ public sealed class NoesisRenderingStatusTests
         Assert.Equal(backendName, status.BackendName);
         Assert.Equal(string.Empty, status.Detail);
         Assert.Equal(summary, status.ToString());
+    }
+
+    [Theory]
+    [InlineData("vulkan", "Native Vulkan")]
+    [InlineData("d3d12", "Native Direct3D 12")]
+    [InlineData("metal", "Native Metal")]
+    [InlineData("something new", "Native RenderingDevice")]
+    public void Ready_NamesTheGraphicsApiOfTheNativeBackend(string driver, string backendName)
+    {
+        NoesisRenderingStatus status = NoesisRenderingStatus.Ready(NoesisRenderBackendKind.Native, "", driver);
+
+        Assert.True(status.IsReady);
+        Assert.True(status.IsZeroCopy);
+        Assert.Equal(NoesisRenderBackendKind.Native, status.Backend);
+        Assert.Equal(NoesisRenderTransferMode.ZeroCopy, status.TransferMode);
+        Assert.Equal(backendName, status.BackendName);
+        Assert.Equal(backendName + " selected (zero-copy)", status.ToString());
     }
 
     [Fact]

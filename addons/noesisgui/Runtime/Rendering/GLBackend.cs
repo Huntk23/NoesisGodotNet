@@ -13,7 +13,10 @@ internal abstract class GLBackend : INoesisRenderBackend
 
     public Noesis.RenderDevice Device => _context.Device;
 
-    public abstract Texture2D Texture { get; }
+    public Texture2D Texture => Output;
+
+    /// <summary>The texture that Godot shows. It stays the same object when the size changes.</summary>
+    protected ImageTexture Output { get; } = new();
 
     /// <summary>OpenGL renders bottom-up. The displaying node flips texture sampling instead of copying rows.</summary>
     public bool OutputIsFlipped => true;
@@ -45,36 +48,18 @@ internal abstract class GLBackend : INoesisRenderBackend
 
     public void EndContext() => _context.End();
 
-    public bool RenderFrame(Noesis.View view, double timeSeconds, bool forceRender)
+    public bool CanDraw => _target != null;
+
+    public void Draw(Noesis.Renderer renderer)
     {
-        if (_target == null)
-        {
-            return false;
-        }
+        renderer.RenderOffscreen(); // opacity groups and effects; Noesis binds its own framebuffers here
+        _target.Begin();
+        renderer.Render();
+        FinishFrame(_context.Functions, _target);
+    }
 
-        BeginContext();
-        try
-        {
-            view.Update(timeSeconds);
-            Noesis.Renderer renderer = view.Renderer;
-            // Nothing changed since the last frame, so the texture is still up to date.
-            if (!renderer.UpdateRenderTree() && !forceRender)
-            {
-                return false;
-            }
-
-            renderer.RenderOffscreen(); // opacity groups and effects; Noesis binds its own framebuffers here
-            _target.Begin();
-            renderer.Render();
-            FinishFrame(_context.Functions, _target);
-        }
-        finally
-        {
-            EndContext();
-        }
-
-        PublishFrame();
-        return true;
+    public virtual void Publish()
+    {
     }
 
     public void Dispose()
@@ -83,29 +68,24 @@ internal abstract class GLBackend : INoesisRenderBackend
         {
             DestroyTarget();
         }
+
+        Output.Dispose(); // frees the GPU texture now, or when the last node stops showing it
     }
 
     protected abstract GLContext GetContext();
 
     /// <summary>Creates the output for the given size. Returns the GL texture to draw into, or 0 to draw into a renderbuffer.</summary>
-    protected abstract uint CreateOutput(GLFunctions gl, int width, int height);
-
-    protected abstract void DestroyOutput(GLFunctions gl);
+    protected abstract uint CreateOutput(int width, int height);
 
     /// <summary>Called after drawing, with the context still current.</summary>
     protected abstract void FinishFrame(GLFunctions gl, GLRenderTarget target);
-
-    /// <summary>Called after drawing, with the caller's context restored.</summary>
-    protected virtual void PublishFrame()
-    {
-    }
 
     private void CreateTarget()
     {
         BeginContext();
         try
         {
-            uint texture = CreateOutput(_context.Functions, _width, _height);
+            uint texture = CreateOutput(_width, _height);
             _target = new GLRenderTarget(_context.Functions, _width, _height, texture);
         }
         finally
@@ -121,7 +101,6 @@ internal abstract class GLBackend : INoesisRenderBackend
         {
             _target?.Delete();
             _target = null;
-            DestroyOutput(_context.Functions);
         }
         finally
         {

@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using Godot;
 
 namespace NoesisGodot;
 
@@ -23,24 +24,16 @@ internal sealed class WglContext : GLContext
     /// <summary>A context of its own, usable under every Godot renderer.</summary>
     public static WglContext GetIsolated() => _isolated ??= new WglContext(IntPtr.Zero);
 
-    /// <summary>A context that can use the textures of Godot's OpenGL context, which must be current on this thread.</summary>
-    public static WglContext GetSharedWithGodot()
-    {
-        if (_sharedWithGodot == null)
-        {
-            IntPtr godotContext = wglGetCurrentContext();
-            if (godotContext == IntPtr.Zero)
-            {
-                throw new InvalidOperationException("No GL context current (Forward+/Mobile renderer, or threaded Compatibility rendering).");
-            }
+    /// <summary>A context that can use the textures of <see cref="GodotContext"/>, which must not be 0.</summary>
+    public static WglContext GetSharedWithGodot() => _sharedWithGodot ??= new WglContext(GodotContext);
 
-            _sharedWithGodot = new WglContext(godotContext);
-        }
-
-        return _sharedWithGodot;
-    }
-
-    public static bool IsGodotContextCurrent => wglGetCurrentContext() != IntPtr.Zero;
+    /// <summary>
+    /// The context that Godot draws with, or 0 when it uses another graphics API or another thread. This is not always the current one: when a UI
+    /// event opens a view, that is ours.
+    /// </summary>
+    public static IntPtr GodotContext => RenderingServer.GetCurrentRenderingDriverName() == "opengl3" && RenderingServer.IsOnRenderThread()
+        ? (IntPtr) DisplayServer.WindowGetNativeHandle(DisplayServer.HandleType.OpenglContext)
+        : IntPtr.Zero;
 
     private WglContext(IntPtr shareWith)
     {
@@ -102,7 +95,7 @@ internal sealed class WglContext : GLContext
         }
     }
 
-    public override void Begin()
+    protected override void MakeCurrent()
     {
         _savedDc = wglGetCurrentDC();
         _savedRc = wglGetCurrentContext();
@@ -112,7 +105,7 @@ internal sealed class WglContext : GLContext
         }
     }
 
-    public override void End()
+    protected override void RestoreCaller()
     {
         wglMakeCurrent(_savedDc, _savedRc);
         _savedDc = IntPtr.Zero;

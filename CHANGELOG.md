@@ -20,14 +20,23 @@ released on its own.
 
 ### Rendering
 
+- With the Forward+ and Mobile renderers, Noesis now draws with Godot's own
+  graphics device, straight into the texture that Godot shows: Vulkan on Windows
+  and Linux, Direct3D 12 on Windows, and Metal on macOS, which nobody has tested
+  on a real Mac yet. Before, every new frame was copied through the CPU.
+  OpenGL is still there for the Compatibility renderer and as the fallback
+- This replaces the Vulkan/OpenGL interop, which waited for a change in Godot
+- The edges of shapes are smooth
 - Fixed crashes and corrupted pictures in other views when one view closes
 - Fixed the Compatibility renderer on Linux with X11
 - A frame is drawn only when the UI changed, so an idle view costs next to
   nothing. `RequestRedraw()` still forces a frame
-- Direct3D 12 projects no longer probe the Vulkan path
 - Added `RenderingStatus` to `NoesisView` and `NoesisView3D`. It names the
   render path of a view and says why that path was chosen; the same text is
   logged once per view
+- Exceptions in event handlers, converters and bindings show up in the log.
+  They used to disappear
+- A UI can close or replace its own view, for example when an animation ends
 
 ### Input and layout
 
@@ -53,7 +62,9 @@ released on its own.
 ### Project
 
 - CI runs the addon in Godot on Linux with Vulkan, OpenGL, and headless, and
-  builds and tests on Windows, Linux, and macOS
+  builds and tests on Windows, Linux, and macOS. It compares a page with every
+  brush, effect, and blend mode to the picture that Noesis's own OpenGL renderer
+  draws. Runs with Direct3D 12 on Windows and Metal on macOS are experimental
 - Versions with a suffix such as `-beta.1` are published as prereleases, after
   all checks pass
 

@@ -18,11 +18,11 @@ hot-reload, 2D controls, and 3D panels. The repository currently targets Godot 4
   `net10.0` projects)
 - A [NoesisGUI license](https://www.noesisengine.com/licensing.php) for licensed use
 
-| Platform | Rendering path                                                           | Status            |
-|----------|--------------------------------------------------------------------------|-------------------|
-| Windows  | Shared OpenGL zero-copy, engine-gated Vulkan interop, or OpenGL readback | Supported         |
-| Linux    | EGL/OpenGL readback on X11 and Wayland                                   | Supported         |
-| macOS    | Compatibility backend planned                                            | Not yet supported |
+| Platform | Forward+ and Mobile renderers     | Compatibility renderer | Status              |
+|----------|-----------------------------------|------------------------|---------------------|
+| Windows  | Zero-copy, Direct3D 12 and Vulkan | Zero-copy, OpenGL      | Supported           |
+| Linux    | Zero-copy, Vulkan                 | OpenGL with readback   | Supported           |
+| macOS    | Zero-copy, Metal and Vulkan       | Not supported          | Not tested on a Mac |
 
 This repository targets `net10.0`, which Godot 4.8 and later require. The addon is compiled into your own project, so
 Godot 4.7 projects keep working too, including ones that still target `net8.0`; CI checks that the addon builds for
@@ -116,27 +116,29 @@ view models; invalid saves keep the last valid view and display the parse error.
 
 ## Rendering
 
-Each view asks a backend factory for the fastest supported path:
+Each view uses the first of these paths that works:
 
-1. Windows shared OpenGL when Godot Compatibility has a current, single-threaded GL context.
-2. Windows Vulkan/OpenGL external-memory interop when Godot exposes the required device extension.
-3. A platform readback backend: WGL on Windows or EGL on Linux.
+1. **Native**, with the Forward+ and Mobile renderers. Noesis draws with Godot's own graphics device, straight into a
+   texture that Godot shows in the same frame. Nothing is copied. It is the same code for Vulkan, Direct3D 12 and Metal.
+2. **Shared OpenGL**, with the Compatibility renderer on Windows. Noesis draws straight into a texture of Godot's OpenGL
+   context, so nothing is copied here either.
+3. **OpenGL readback**, everywhere else on Windows and Linux, also in headless mode. Noesis draws in an OpenGL context of
+   its own, and each new frame is copied through the CPU.
 
-The Vulkan path remains inactive on stock Godot until the engine exposes the required external-memory capability; see
-[godot-proposals #15210](https://github.com/godotengine/godot-proposals/issues/15210). All zero-copy paths are
-controlled by `noesis_gui/rendering/zero_copy` and fall back automatically.
+The first two need Godot's default thread model, where rendering runs on the main thread. To rule them out while you
+look for a problem, turn off `noesis_gui/rendering/zero_copy`. That has no effect on macOS, which has only the first path.
 
-The selected backend is logged once per view and is available to game diagnostics:
+The selected path is logged once per view and is available to game diagnostics:
 
 ```csharp
 GD.Print(view.RenderingStatus);
 bool zeroCopy = view.RenderingStatus.IsZeroCopy;
 ```
 
-Readback uses a private GL context and uploads an `ImageTexture`, keeping Godot render state isolated. It works under
-both Forward+/Mobile and Compatibility renderers, at the cost of a GPU-to-CPU copy each rendered frame.
-
 A frame is rendered only when the UI changed, so a HUD or menu that stands still costs next to nothing.
+
+Custom pixel shaders (`ShaderEffect` and `BrushShader`) are not supported. All other effects, brushes and blend modes of
+Noesis are.
 
 ## Run this repository
 
@@ -153,9 +155,9 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## Roadmap
 
-- macOS compatibility/readback backend and platform validation
-- Native Metal rendering after Godot's texture-import path is production-ready
-- Additional Vulkan external-memory paths as Godot exposes the required APIs
+- Testing on a real Mac
+- Zero-copy rendering with the Compatibility renderer on Linux
+- Custom pixel shaders
 - Optional GDExtension core for non-.NET projects
 
 ## Licensing

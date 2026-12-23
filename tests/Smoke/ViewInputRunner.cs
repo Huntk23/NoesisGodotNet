@@ -11,7 +11,7 @@ namespace NoesisGodot.Smoke;
 /// Opt-in engine test for how NoesisView shares input with the rest of the game, follows the window scale, and survives leaving the scene
 /// tree. The process exit code is 0 when everything passes.
 /// </summary>
-public partial class ViewInputRunner : Node
+public partial class ViewInputRunner : TestScene
 {
     private const string Xaml = "res://tests/Smoke/UI/ViewInput.xaml";
 
@@ -21,38 +21,15 @@ public partial class ViewInputRunner : Node
     private static readonly Vector2 OnEmptyArea = new(200, 200);
     private static readonly Vector2 OnScroller = new(340, 50);
 
-    private readonly List<string> _failures = [];
     private SubViewport _viewport;
     private NoesisView _view;
     private Button _buttonBehind;
     private GameInputRecorder _game;
     private int _clicksBehind;
 
-    public override async void _Ready()
-    {
-        try
-        {
-            await RunAsync();
-        }
-        catch (Exception exception)
-        {
-            _failures.Add(exception.ToString());
-        }
+    protected override string Title => "ViewInput";
 
-        foreach (string failure in _failures)
-        {
-            GD.PushError($"[NoesisGUI ViewInput] FAIL: {failure}");
-        }
-
-        if (_failures.Count == 0)
-        {
-            GD.Print("[NoesisGUI ViewInput] PASS");
-        }
-
-        GetTree().Quit(_failures.Count == 0 ? 0 : 1);
-    }
-
-    private async Task RunAsync()
+    protected override async Task RunAsync()
     {
         CheckNodeSettings();
         await CreateViewAsync();
@@ -61,6 +38,7 @@ public partial class ViewInputRunner : Node
         await CheckGamepadAsync();
         await CheckScaleAsync();
         await CheckReturningToTheTreeAsync();
+        await CheckClosingFromTheUiAsync();
         await CheckPanelReturningToTheTreeAsync();
     }
 
@@ -249,6 +227,37 @@ public partial class ViewInputRunner : Node
         }
     }
 
+    /// <summary>A page that fades out and then opens the next one. Noesis reports the end of the animation in the middle of its update.</summary>
+    private async Task CheckClosingFromTheUiAsync()
+    {
+        NoesisView closing = _view;
+        NoesisRenderBackendKind backend = closing.RenderingStatus.Backend;
+        Node parent = closing.GetParent();
+        var fadeOut = new Noesis.DoubleAnimation { To = 0f, Duration = new Noesis.Duration(TimeSpan.FromMilliseconds(20)) };
+        Noesis.Storyboard.SetTarget(fadeOut, closing.Root);
+        Noesis.Storyboard.SetTargetProperty(fadeOut, new Noesis.PropertyPath(Noesis.UIElement.OpacityProperty));
+        var storyboard = new Noesis.Storyboard();
+        storyboard.Children.Add(fadeOut);
+        storyboard.Completed += (_, _) =>
+        {
+            parent.RemoveChild(closing);
+            _view = new NoesisView { Name = "Next", Xaml = Xaml, Size = closing.Size, ViewModel = "from the next view model" };
+            parent.AddChild(_view);
+        };
+        storyboard.Begin(closing.Root);
+        for (var frame = 0; frame < 600 && _view == closing; frame++)
+        {
+            await WaitForFrames(1);
+        }
+
+        await WaitForFrames(3);
+        Check(_view != closing && closing.View == null, "The end of an animation did not close the view.");
+        Check(_view.View != null && _view.Texture != null, "The view that the UI opened shows no frame.");
+        Check(_view.RenderingStatus.Backend == backend, $"The view that the UI opened uses another backend than the one before: {_view.RenderingStatus}");
+        Check(Find<Noesis.TextBlock>("Bound").Text == "from the next view model", "The view that the UI opened has the wrong view model.");
+        closing.Free();
+    }
+
     private async Task CheckPanelReturningToTheTreeAsync()
     {
         var panel = new NoesisView3D { Name = "Panel", Xaml = Xaml, ViewModel = "from the view model" };
@@ -310,22 +319,6 @@ public partial class ViewInputRunner : Node
         Input.ParseInputEvent(motion);
         Input.FlushBufferedEvents();
         Push(motion);
-    }
-
-    private async Task WaitForFrames(int count)
-    {
-        for (var index = 0; index < count; index++)
-        {
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        }
-    }
-
-    private void Check(bool condition, string failure)
-    {
-        if (!condition)
-        {
-            _failures.Add(failure);
-        }
     }
 }
 

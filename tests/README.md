@@ -2,29 +2,37 @@
 
 ## Pure .NET unit tests
 
-Run the resource-path and input-mapping contracts without starting Godot:
+These check resource paths, input mapping and the choice of the render path without starting Godot:
 
 ```shell
 dotnet test tests/NoesisGodot.Tests/NoesisGodot.Tests.csproj -c Debug
 ```
 
-## Godot lifecycle smoke test
+## Tests in Godot
 
-`Smoke/SmokeRunner.tscn` creates a real `NoesisView`, renders it, resizes it, reloads its XAML, and disposes it. A passing run prints `[NoesisGUI Smoke] PASS` and exits with code `0`; a failure exits with code `1`.
+These scenes run the addon in the engine. Each one prints `PASS` and ends with exit code `0`, or prints what failed and ends with `1`. An error in the log counts as a failure too.
 
-Build the C# assembly, then run the scene from the repository root:
+- `Smoke/SmokeRunner.tscn` creates a `NoesisView`, renders it, resizes it, reloads its XAML, and closes it.
+- `Smoke/ViewInputRunner.tscn` checks how a view shares mouse, keyboard and gamepad input with the game, how it follows the window scale, and that it survives leaving the scene tree.
+- `Smoke/RenderingRunner.tscn` draws a page with every brush, effect and blend mode and compares it with `Smoke/UI/Rendering.png`.
+
+Build the C# assembly, then run a scene from the repository root. The options choose what to test:
 
 ```shell
 dotnet build NoesisGodot.csproj -c Debug
-godot --path . res://tests/Smoke/SmokeRunner.tscn
+godot --path . res://tests/Smoke/RenderingRunner.tscn
+godot --path . --rendering-driver vulkan res://tests/Smoke/RenderingRunner.tscn
+godot --path . --rendering-driver d3d12 res://tests/Smoke/RenderingRunner.tscn
+godot --path . --rendering-driver metal res://tests/Smoke/RenderingRunner.tscn
+godot --path . --rendering-method gl_compatibility res://tests/Smoke/RenderingRunner.tscn
 ```
 
-`Smoke/ViewInputRunner.tscn` checks how a view shares mouse, keyboard and gamepad input with the game, how it follows the window scale, and that it survives leaving the scene tree. It prints `[NoesisGUI ViewInput] PASS` and uses the same exit codes:
+On Windows, use the `_console.exe` of Godot to see the output. `--headless` works on Windows and Linux when OpenGL is available, but there is no picture to compare then.
+
+`Rendering.png` comes from the OpenGL renderer that is part of Noesis, so the native renderer is compared with the original. After a Noesis update that changes the looks, or a change to `Rendering.xaml`, renew it with the Compatibility renderer:
 
 ```shell
-godot --path . res://tests/Smoke/ViewInputRunner.tscn
+godot --path . --rendering-method gl_compatibility res://tests/Smoke/RenderingRunner.tscn -- --save=tests/Smoke/UI/Rendering.png
 ```
 
-The smoke test needs the platform's native Noesis runtime and a working GL/EGL context. `--headless` can be added on runners that provide a headless-capable graphics context; it is intentionally not part of the pure .NET CI job.
-
-The runners are compiled only in the normal `Debug` configuration and are excluded from `ExportDebug` and `ExportRelease` assemblies.
+The scenes are compiled only in the normal `Debug` configuration and are excluded from `ExportDebug` and `ExportRelease` assemblies.

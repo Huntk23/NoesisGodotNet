@@ -15,11 +15,32 @@ internal abstract class GLContext
 
     public Noesis.RenderDeviceGL Device { get; private set; }
 
-    /// <summary>Makes this context current and remembers the one the caller had.</summary>
-    public abstract void Begin();
+    private int _depth;
+
+    /// <summary>Makes this context current and remembers the one the caller had. Can be nested, because the UI can open and close views itself.</summary>
+    public void Begin()
+    {
+        if (_depth == 0)
+        {
+            MakeCurrent();
+        }
+
+        _depth++;
+    }
 
     /// <summary>Gives the caller its context back.</summary>
-    public abstract void End();
+    public void End()
+    {
+        _depth--;
+        if (_depth == 0)
+        {
+            RestoreCaller();
+        }
+    }
+
+    protected abstract void MakeCurrent();
+
+    protected abstract void RestoreCaller();
 
     protected abstract IntPtr GetProcAddress(string name);
 

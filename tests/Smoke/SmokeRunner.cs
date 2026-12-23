@@ -10,27 +10,14 @@ namespace NoesisGodot.Smoke;
 /// Opt-in engine smoke test for the complete NoesisView lifecycle. The process exit code makes it suitable for
 /// platform runners once Godot and the native Noesis runtime are provisioned there.
 /// </summary>
-public partial class SmokeRunner : Node
+public partial class SmokeRunner : TestScene
 {
     private static readonly Vector2I InitialSize = new(320, 180);
     private static readonly Vector2I ResizedSize = new(640, 360);
 
-    public override async void _Ready()
-    {
-        try
-        {
-            await RunAsync();
-            GD.Print("[NoesisGUI Smoke] PASS");
-            GetTree().Quit();
-        }
-        catch (Exception exception)
-        {
-            GD.PushError($"[NoesisGUI Smoke] FAIL: {exception}");
-            GetTree().Quit(1);
-        }
-    }
+    protected override string Title => "Smoke";
 
-    private async Task RunAsync()
+    protected override async Task RunAsync()
     {
         var view = new NoesisView
         {
@@ -70,6 +57,11 @@ public partial class SmokeRunner : Node
         RequireRenderingStatusUnchanged(view, selectedBackend, selectedTransferMode, "reload");
 
         await CheckIdleFramesAsync(view);
+        if (DisplayServer.GetName() != "headless")
+        {
+            await CheckChangesWhileMinimizedAsync(view);
+            await CheckLowProcessorModeAsync(view);
+        }
 
         RemoveChild(view);
         Require(view.View == null, "Removing the node did not dispose its Noesis view.");
@@ -105,6 +97,37 @@ public partial class SmokeRunner : Node
         Require(view.Host.DrawnFrames == drawnFrames + 1, "RequestRedraw() did not draw exactly one new frame.");
     }
 
+    /// <summary>Godot draws nothing while its window is minimized. What changed in the meantime must show up afterwards.</summary>
+    private async Task CheckChangesWhileMinimizedAsync(NoesisView view)
+    {
+        view.AlwaysRender = false;
+        RenderingServer.RenderLoopEnabled = false;
+        foreach (float opacity in new[] { 0.75f, 1f })
+        {
+            view.Root.Opacity = opacity;
+            view.RequestRedraw();
+            await WaitForFrames(2);
+        }
+
+        RenderingServer.RenderLoopEnabled = true;
+        await WaitForFrames(3);
+        float alpha = view.Texture.GetImage().GetPixel(20, 20).A;
+        Require(Mathf.IsEqualApprox(alpha, 1f), $"A change in a minimized window was lost: the opacity is {alpha} instead of 1.");
+    }
+
+    /// <summary>In this mode Godot redraws the screen only after a change that it knows of, and it does not see what is drawn into a texture.</summary>
+    private async Task CheckLowProcessorModeAsync(NoesisView view)
+    {
+        OS.LowProcessorUsageMode = true;
+        await WaitForFrames(20);
+        int drawnFrames = Engine.GetFramesDrawn();
+        view.Root.Opacity = 0.5f;
+        view.RequestRedraw();
+        await WaitForFrames(3);
+        Require(Engine.GetFramesDrawn() > drawnFrames, "In low processor mode, a change of the UI did not reach the screen.");
+        OS.LowProcessorUsageMode = false;
+    }
+
     /// <summary>Closing a view must not touch the GPU resources of the views that stay open.</summary>
     private async Task CheckClosingOtherViewsAsync()
     {
@@ -137,14 +160,6 @@ public partial class SmokeRunner : Node
         return view;
     }
 
-    private async Task WaitForFrames(int count)
-    {
-        for (var index = 0; index < count; index++)
-        {
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-        }
-    }
-
     private static void RequireTextureSize(NoesisView view, Vector2I expected, string operation)
     {
         Require(view.Texture != null, $"{operation} did not produce a texture.");
@@ -167,13 +182,5 @@ public partial class SmokeRunner : Node
         RequireReadyRenderingStatus(view, operation);
         Require(view.RenderingStatus.Backend == expectedBackend, $"{operation} changed the selected render backend.");
         Require(view.RenderingStatus.TransferMode == expectedTransferMode, $"{operation} changed the render transfer mode.");
-    }
-
-    private static void Require(bool condition, string message)
-    {
-        if (!condition)
-        {
-            throw new InvalidOperationException(message);
-        }
     }
 }

@@ -5,11 +5,11 @@ namespace NoesisGodot;
 /// <summary>
 /// A Godot Control hosting a NoesisGUI view (screen-space UI).
 ///
-/// Pipeline (per frame): Noesis view Update → render on an offscreen GL context → readback into an ImageTexture displayed by
-/// this TextureRect → Godot _GuiInput events forwarded to the Noesis view.
+/// Every frame, the Noesis view is updated and, when something changed, drawn into the texture that this TextureRect shows. The input events
+/// of the control go to the Noesis view.
 ///
-/// Works under BOTH Godot renderers (Forward+/Vulkan and Compatibility/GL) and composes like any Control. The heavy lifting lives in
-/// NoesisViewHost (shared with NoesisView3D).
+/// Works with every Godot renderer and composes like any Control. The heavy lifting lives in NoesisViewHost (shared with NoesisView3D), and
+/// INoesisRenderBackend describes how the pixels get here.
 /// </summary>
 [GlobalClass]
 public partial class NoesisView : TextureRect
@@ -177,7 +177,7 @@ public partial class NoesisView : TextureRect
             UpdateSurface();
         }
 
-        if (!AlwaysRender && !_redrawRequested)
+        if (!AlwaysRender && !_redrawRequested && !_host.HasPendingFrame)
         {
             return; // time is absolute (since _Ready), so animations stay coherent on resume
         }

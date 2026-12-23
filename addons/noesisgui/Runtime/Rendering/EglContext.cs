@@ -6,8 +6,8 @@ namespace NoesisGodot;
 /// <summary>
 /// The private OpenGL context on Linux: headless EGL with a tiny pbuffer, so it works on X11, on Wayland and without a display.
 ///
-/// Godot's Compatibility renderer may hold its own context via GLX (X11) or EGL (Wayland). Making ours current displaces either, so Begin and
-/// End save and restore whichever was active. GLX entry points may not exist on pure-Wayland systems, so those calls are guarded.
+/// Godot's Compatibility renderer may hold its own context via GLX (X11) or EGL (Wayland). Making ours current displaces either, so it
+/// saves and restores whichever was active. GLX entry points may not exist on pure-Wayland systems, so those calls are guarded.
 /// </summary>
 internal sealed class EglContext : GLContext
 {
@@ -86,7 +86,7 @@ internal sealed class EglContext : GLContext
         }
     }
 
-    public override void Begin()
+    protected override void MakeCurrent()
     {
         // Save whichever GL binding is current (EGL on Wayland, GLX on X11).
         _savedEglDisplay = eglGetCurrentDisplay();
@@ -121,7 +121,7 @@ internal sealed class EglContext : GLContext
         }
     }
 
-    public override void End()
+    protected override void RestoreCaller()
     {
         // Release ours, then restore whichever binding the caller had.
         eglMakeCurrent(_display, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);

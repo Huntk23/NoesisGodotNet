@@ -1,0 +1,14 @@
+[remap]
+
+importer="noesisgodot.xaml"
+type="Resource"
+uid="uid://cwads45y30elo"
+path="res://.godot/imported/Rendering.xaml-91175cbe73192a98b14a85745d702377.res"
+
+[deps]
+
+source_file="res://tests/Smoke/UI/Rendering.xaml"
+dest_files=["res://.godot/imported/Rendering.xaml-91175cbe73192a98b14a85745d702377.res"]
+
+[params]
+

@@ -12,36 +12,29 @@ internal sealed class GLReadbackBackend(GLReadbackBackend.ContextProvider getCon
 
     private byte[] _pixels;
     private Image _image;
-    private ImageTexture _texture;
-
-    public override Texture2D Texture => _texture;
 
     protected override GLContext GetContext() => getContext();
 
-    protected override uint CreateOutput(GLFunctions gl, int width, int height)
+    protected override uint CreateOutput(int width, int height)
     {
+        // Godot keeps showing the previous frame until the next one is drawn.
         _pixels = new byte[width * height * 4];
         _image = Image.CreateFromData(width, height, false, Image.Format.Rgba8, _pixels);
         return 0;
     }
 
-    protected override void DestroyOutput(GLFunctions gl)
-    {
-        // Godot keeps showing the previous frame until the next one is drawn.
-    }
-
     protected override void FinishFrame(GLFunctions gl, GLRenderTarget target) => target.ReadPixels(_pixels);
 
-    protected override void PublishFrame()
+    public override void Publish()
     {
         _image.SetData(_image.GetWidth(), _image.GetHeight(), false, Image.Format.Rgba8, _pixels);
-        if (_texture == null || _texture.GetSize() != _image.GetSize())
+        if (Output.GetSize() != _image.GetSize())
         {
-            _texture = ImageTexture.CreateFromImage(_image);
+            Output.SetImage(_image);
         }
         else
         {
-            _texture.Update(_image);
+            Output.Update(_image);
         }
     }
 }
