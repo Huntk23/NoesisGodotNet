@@ -7,8 +7,8 @@ released on its own.
 
 ### Upgrading from 0.10
 
-- The project targets Godot 4.8 and `net10.0`. Godot 4.7 projects can still use
-  the addon, also with `net8.0`; CI checks that
+- The addon requires .NET 10, and the project itself uses Godot 4.8. A Godot 4.7
+  project can use the addon after you set its `TargetFramework` to `net10.0`
 - The release archive puts everything in `addons/noesisgui/`, including the
   README, changelog, and license
 - Clicks on empty areas of a view now reach the game. Give an element

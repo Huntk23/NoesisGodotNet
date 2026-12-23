@@ -25,8 +25,7 @@ hot-reload, 2D controls, and 3D panels. The repository currently targets Godot 4
 | macOS    | Zero-copy, Metal and Vulkan       | Not supported          | Not tested on a Mac |
 
 This repository targets `net10.0`, which Godot 4.8 and later require. The addon is compiled into your own project, so
-Godot 4.7 projects keep working too, including ones that still target `net8.0`; CI checks that the addon builds for
-`net8.0` with the Godot 4.7 SDK.
+Godot 4.7 projects can use it too when they target `net10.0`; CI checks that it builds with the Godot 4.7 SDK.
 
 ## Install
 

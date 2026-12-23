@@ -1,4 +1,9 @@
+#if !NET10_0_OR_GREATER
+#error NoesisGodotNet needs .NET 10. Set TargetFramework to net10.0 in your project file.
+#endif
+
 using System;
+using System.Threading;
 using Godot;
 
 namespace NoesisGodot;
@@ -8,7 +13,7 @@ namespace NoesisGodot;
 /// </summary>
 public static class NoesisServer
 {
-    private static readonly object Lock = new();
+    private static readonly Lock Lock = new();
     private static bool _initialized;
     private static GodotXamlProvider _xamlProvider;
 

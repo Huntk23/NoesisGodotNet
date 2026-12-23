@@ -1,9 +1,9 @@
 <Project Sdk="Godot.NET.Sdk/4.8.0">
     <PropertyGroup>
         <!--
-          Godot 4.8 requires .NET 10 on every platform, Android included. The addon
-          source avoids net10.0-only APIs so Godot 4.7 projects that still target
-          net8.0 can compile it; CI checks this with a net8.0 build on the 4.7 SDK.
+          Godot 4.8 requires .NET 10 on every platform, Android included. Godot 4.7
+          projects can use the addon too when they target net10.0; CI checks this
+          with a build on the 4.7 SDK.
         -->
         <TargetFramework>net10.0</TargetFramework>
         <EnableDynamicLoading>true</EnableDynamicLoading>
