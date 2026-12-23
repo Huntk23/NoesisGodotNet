@@ -38,7 +38,9 @@ internal sealed class NoesisViewHost : IDisposable
     private float _scale = 1f;
     private ulong _startTicksMs;
     private object _viewModel;
+    private bool _viewModelIsWaiting; // the next frame gives it to the page
     private string _ownerName = "";
+    private Control.CursorShape _cursor = Control.CursorShape.Arrow;
     private bool _isActive;
     private bool _hasChanges; // the texture does not show the current state of the view
 
@@ -49,6 +51,7 @@ internal sealed class NoesisViewHost : IDisposable
         set
         {
             _viewModel = value;
+            _viewModelIsWaiting = false;
             if (Root != null)
             {
                 Root.DataContext = value;
@@ -65,7 +68,14 @@ internal sealed class NoesisViewHost : IDisposable
     /// <summary>Raised when the UI requests a mouse cursor (I-beam over text, hand over links).</summary>
     public event Action<Control.CursorShape> CursorChanged;
 
-    internal void NotifyCursor(Control.CursorShape shape) => CursorChanged?.Invoke(shape);
+    internal void NotifyCursor(Control.CursorShape shape)
+    {
+        if (shape != _cursor)
+        {
+            _cursor = shape;
+            CursorChanged?.Invoke(shape);
+        }
+    }
 
     internal void NotifyReloadFailed(string message) => ReloadFailed?.Invoke(message);
 
@@ -82,16 +92,17 @@ internal sealed class NoesisViewHost : IDisposable
 
         NoesisServer.EnsureInitialized();
 
-        if (string.IsNullOrEmpty(Xaml))
+        if (Xaml == "")
         {
-            GD.PushError($"[NoesisGUI] {_ownerName}: 'Xaml' property is empty.");
+            // Deferred, because games often set it when the parent node is ready.
+            Callable.From(WarnIfEmpty).CallDeferred();
             return false;
         }
 
         Noesis.FrameworkElement root;
         try
         {
-            root = LoadRoot();
+            root = LoadRoot(_viewModel);
         }
         catch (Exception e)
         {
@@ -156,6 +167,11 @@ internal sealed class NoesisViewHost : IDisposable
         if (!IsValid)
         {
             return false;
+        }
+
+        if (_viewModelIsWaiting)
+        {
+            ViewModel = _viewModel;
         }
 
         Noesis.View view = View;
@@ -270,20 +286,40 @@ internal sealed class NoesisViewHost : IDisposable
         }
     }
 
-    /// <summary>Reloads the XAML and rebuilds the view, preserving the ViewModel.</summary>
+    /// <summary>Reloads the XAML and rebuilds the view, preserving the ViewModel. The previous view stays up when that fails.</summary>
     public void ReloadXaml()
     {
-        if (_backend == null)
+        if (Reload(_viewModel) is { } error)
         {
+            ReportReloadFailure(error);
+        }
+    }
+
+    /// <summary>
+    /// Shows another XAML file. The previous view stays up when that fails. The ViewModel stays too, but games often set the one of the new page
+    /// right after this. Bindings to the old one would fail and log errors, so it waits until the next frame.
+    /// </summary>
+    public void ChangeXaml(string xaml)
+    {
+        Xaml = xaml;
+        if (Reload(null) is { } error)
+        {
+            GD.PushError($"[NoesisGUI] {_ownerName}: failed to load '{Xaml}', keeping previous view: {error.Message}");
             return;
         }
 
+        _viewModelIsWaiting = _viewModel != null; // without one, the page keeps what its XAML sets
+    }
+
+    /// <summary>Returns null, or what went wrong.</summary>
+    private Exception Reload(object viewModel)
+    {
         Noesis.FrameworkElement newRoot = null;
         Noesis.View newView = null;
         bool rendererInitialized = false;
         try
         {
-            newRoot = LoadRoot();
+            newRoot = LoadRoot(viewModel);
             newView = CreateView(newRoot);
             InitializeRenderer(newView, _backend);
             rendererInitialized = true;
@@ -299,16 +335,17 @@ internal sealed class NoesisViewHost : IDisposable
                 TryShutdownRenderer(newView, _backend, "failed reload cleanup");
             }
 
-            ReportReloadFailure(e);
-            return;
+            return e;
         }
 
         Noesis.View previousView = View;
         Root = newRoot;
         View = newView;
         _hasChanges = true;
+        NotifyCursor(Control.CursorShape.Arrow); // a new view starts with it, but reports only changes
         TryShutdownRenderer(previousView, _backend, "previous view shutdown after reload");
         ReloadSucceeded?.Invoke();
+        return null;
     }
 
     public void Dispose()
@@ -320,18 +357,27 @@ internal sealed class NoesisViewHost : IDisposable
         View = null;
         Root = null;
         Texture = null;
+        NotifyCursor(Control.CursorShape.Arrow);
         _isActive = false;
         RenderingStatus = NoesisRenderingStatus.NotInitialized;
     }
 
-    private Noesis.FrameworkElement LoadRoot()
+    private void WarnIfEmpty()
+    {
+        if (Xaml == "")
+        {
+            GD.PushWarning($"[NoesisGUI] {_ownerName}: 'Xaml' is empty, so there is nothing to show.");
+        }
+    }
+
+    private Noesis.FrameworkElement LoadRoot(object viewModel)
     {
         // Noesis returns null when it cannot find the file.
         string path = GodotResourceUtil.ToNoesisPath(Xaml, GodotResourceUtil.ResourceRoot);
         var root = (Noesis.FrameworkElement) Noesis.GUI.LoadXaml(path) ?? throw new InvalidOperationException("The file was not found.");
-        if (_viewModel != null)
+        if (viewModel != null)
         {
-            root.DataContext = _viewModel;
+            root.DataContext = viewModel;
         }
 
         return root;

@@ -86,6 +86,14 @@ view.ViewModel = new MainMenuViewModel();
 View models can use `INotifyPropertyChanged` and `ICommand` without depending on Godot types, so the same UI logic can
 run in Noesis Studio and ordinary .NET tests.
 
+Set another `Xaml` file to change the page. The old page stays visible until the new one is drawn. The `ViewModel` stays
+too, so set it after `Xaml` if the new page has its own:
+
+```csharp
+view.Xaml = "Options.xaml";
+view.ViewModel = new OptionsViewModel();
+```
+
 Noesis starts with the first view. If your code creates controls or parses XAML before that, for example in an autoload,
 call `NoesisServer.EnsureInitialized()` first. A control that is created earlier crashes the game.
 

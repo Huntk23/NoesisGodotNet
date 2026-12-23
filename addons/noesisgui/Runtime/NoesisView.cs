@@ -15,11 +15,22 @@ namespace NoesisGodot;
 public partial class NoesisView : TextureRect
 {
     /// <summary>
-    /// The XAML file to show: a full path such as "res://UI/MainMenu.xaml", or a path in 'noesis_gui/resources/root'. It is loaded when the view
-    /// enters the scene tree.
+    /// The XAML file to show: a full path such as "res://UI/MainMenu.xaml", or a path in 'noesis_gui/resources/root'. Set another one to change
+    /// the page of a running view, and the ViewModel after it if the new page has its own. When the file cannot be loaded, the old page stays.
     /// </summary>
     [Export(PropertyHint.FilePath, "*.xaml")]
-    public string Xaml { get; set; } = "";
+    public string Xaml
+    {
+        get => _xaml;
+        set
+        {
+            if (value != _xaml)
+            {
+                _xaml = value ?? "";
+                ShowXaml();
+            }
+        }
+    }
 
     /// <summary>Update the UI every frame and draw it whenever it changed. Disable to update only when RequestRedraw() is called.</summary>
     [Export]
@@ -30,8 +41,21 @@ public partial class NoesisView : TextureRect
     /// "None" and MouseFilter "Pass" are the TextureRect defaults, so Godot does not save them in scenes; set them from code if you need them.)
     /// </summary>
     [Export]
-    public bool Focusable { get; set; } = true;
+    public bool Focusable
+    {
+        get => _focusable;
+        set
+        {
+            if (value != _focusable)
+            {
+                _focusable = value;
+                FocusMode = value ? FocusModeEnum.All : FocusModeEnum.None;
+            }
+        }
+    }
 
+    private string _xaml = "";
+    private bool _focusable = true;
     private readonly NoesisViewHost _host = new();
     private readonly NoesisKeyRouter _keys = new();
     private readonly ShaderMaterial _material; // null when the scene has set another one
@@ -101,15 +125,31 @@ public partial class NoesisView : TextureRect
         _host.ReloadFailed += ShowReloadError;
         _host.ReloadSucceeded += HideReloadError;
 
-        StartView();
+        ShowXaml();
     }
 
-    public override void _EnterTree()
+    // _Ready runs only once, so load the view again when the node comes back into the tree.
+    public override void _EnterTree() => ShowXaml();
+
+    /// <summary>Starts, changes or stops the view, so that it shows what the property names. Before _Ready and outside of the tree it waits.</summary>
+    private void ShowXaml()
     {
-        // _Ready runs only once, so load the view again when the node comes back into the tree.
-        if (IsNodeReady())
+        if (!IsNodeReady() || !IsInsideTree())
+        {
+            return;
+        }
+
+        if (!_host.IsValid)
         {
             StartView();
+        }
+        else if (Xaml == "")
+        {
+            StopView();
+        }
+        else if (Xaml != _host.Xaml)
+        {
+            _host.ChangeXaml(Xaml);
         }
     }
 
@@ -206,13 +246,14 @@ public partial class NoesisView : TextureRect
     /// <summary>Reloads the XAML document and rebuilds the view, preserving the ViewModel.</summary>
     public void ReloadXaml()
     {
-        _host.ReloadXaml();
-        if (HasFocus())
+        if (_host.IsValid)
         {
-            _host.Activate();
+            _host.ReloadXaml();
         }
-
-        _redrawRequested = true;
+        else
+        {
+            ShowXaml(); // it could not start before
+        }
     }
 
     #region Input
@@ -305,11 +346,14 @@ public partial class NoesisView : TextureRect
 
     private Vector2I ToPixels(Vector2 size) => (Vector2I) (size * _scale).Round();
 
-    public override void _ExitTree()
+    public override void _ExitTree() => StopView();
+
+    private void StopView()
     {
         _host.Dispose();
         _keys.Reset();
         Texture = null;
+        HideReloadError();
     }
 
     #endregion

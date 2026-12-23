@@ -13,7 +13,7 @@ dotnet test tests/NoesisGodot.Tests/NoesisGodot.Tests.csproj -c Debug
 These scenes run the addon in the engine. Each one prints `PASS` and ends with exit code `0`, or prints what failed and ends with `1`. An error in the log counts as a failure too.
 
 - `Smoke/SmokeRunner.tscn` creates a `NoesisView`, renders it, resizes it, reloads its XAML, and closes it. It also fails when the view uses a slower render path than it should.
-- `Smoke/ViewInputRunner.tscn` checks how a view shares mouse, keyboard and gamepad input with the game, how it follows the window scale, and that it survives leaving the scene tree.
+- `Smoke/ViewInputRunner.tscn` checks how a view shares mouse, keyboard and gamepad input with the game, how it follows the window scale, that it survives leaving the scene tree, and that its properties can change while it runs.
 - `Smoke/RenderingRunner.tscn` draws a page with every brush, effect and blend mode and compares it with `Smoke/UI/Rendering.png`.
 
 Build the C# assembly, then run a scene from the repository root. The options choose what to test:

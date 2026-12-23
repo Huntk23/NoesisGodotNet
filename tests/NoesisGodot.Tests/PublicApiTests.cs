@@ -49,6 +49,7 @@ public sealed class PublicApiTests
           System.Object ViewModel { get; set; }
           System.String Xaml { get; set; }
           Void .ctor()
+          Void ReloadXaml()
         """;
 
     [Fact]

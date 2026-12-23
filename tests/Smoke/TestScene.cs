@@ -17,6 +17,7 @@ namespace NoesisGodot.Smoke;
 public abstract partial class TestScene : Node
 {
     private readonly List<string> _failures = [];
+    private readonly ErrorLog _log = new();
 
     /// <summary>The arguments "-- --zero-copy=off" test the copy through the CPU, which is otherwise only the fallback.</summary>
     protected static bool ZeroCopy { get; } = !OS.GetCmdlineUserArgs().Contains("--zero-copy=off");
@@ -30,8 +31,7 @@ public abstract partial class TestScene : Node
 
     public override async void _Ready()
     {
-        var log = new ErrorLog();
-        OS.AddLogger(log);
+        OS.AddLogger(_log);
         try
         {
             await RunAsync();
@@ -41,8 +41,8 @@ public abstract partial class TestScene : Node
             _failures.Add(exception.ToString());
         }
 
-        OS.RemoveLogger(log);
-        _failures.AddRange(log.Errors.Select(error => $"This error was logged: {error}"));
+        OS.RemoveLogger(_log);
+        _failures.AddRange(TakeErrors().Select(error => $"This error was logged: {error}"));
         foreach (string failure in _failures)
         {
             GD.PushError($"[NoesisGUI {Title}] FAIL: {failure}");
@@ -86,6 +86,9 @@ public abstract partial class TestScene : Node
         }
     }
 
+    /// <summary>The errors in the log since the last call. A test that causes them on purpose has to take them, or they fail the run.</summary>
+    protected string[] TakeErrors() => _log.TakeErrors();
+
     protected async Task WaitForFrames(int count)
     {
         for (var index = 0; index < count; index++)
@@ -114,7 +117,16 @@ public abstract partial class TestScene : Node
     {
         private readonly ConcurrentQueue<string> _errors = new(); // the engine logs from several threads
 
-        public IEnumerable<string> Errors => _errors;
+        public string[] TakeErrors()
+        {
+            var errors = new List<string>();
+            while (_errors.TryDequeue(out string error))
+            {
+                errors.Add(error);
+            }
+
+            return [.. errors];
+        }
 
         public override void _LogError(string function, string file, int line, string code, string rationale, bool editorNotify, int errorType, Godot.Collections.Array<ScriptBacktrace> scriptBacktraces)
         {

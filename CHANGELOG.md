@@ -12,6 +12,15 @@
   holds an imported XAML file
 - The README lists all project settings, and every public member has a
   description
+- `Xaml` changes the page of a running view. The old page stays visible until
+  the new one is drawn, and the `ViewModel` stays as well. If the new page has
+  its own, set it after `Xaml`. Before, nothing happened until the view entered
+  the scene tree again
+- `Focusable`, `PanelSize`, `PixelsPerMeter`, `Unshaded` and `DoubleSided` can
+  change while the game runs, too
+- Added `ReloadXaml()` to `NoesisView3D`
+- A view without a `Xaml` file logs a warning instead of an error, because the
+  game can set it later
 - A view stays visible while a tween or a container changes its size. It was
   blank until its next frame, so it disappeared during such an animation
 - The game no longer gets the key or gamepad button with which a UI closes
