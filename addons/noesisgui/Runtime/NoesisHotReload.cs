@@ -12,7 +12,7 @@ namespace NoesisGodot;
 /// Flow: FileSystemWatcher thread enqueues changed paths → NoesisView calls Pump() once per frame on the main thread -> we notify Noesis via
 /// XamlProvider.RaiseXamlChanged (updates ResourceDictionaries, styles, templates) and fully reload any NoesisView, whose root XAML changed.
 /// </summary>
-public static class NoesisHotReload
+internal static class NoesisHotReload
 {
     private static FileSystemWatcher _watcher;
     private static readonly ConcurrentQueue<string> Changed = new();

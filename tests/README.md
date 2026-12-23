@@ -2,7 +2,7 @@
 
 ## Pure .NET unit tests
 
-These check resource paths, input mapping and the choice of the render path without starting Godot:
+These check resource paths, input mapping, the choice of the render path, and that the public API does not change by accident. They do not start Godot:
 
 ```shell
 dotnet test tests/NoesisGodot.Tests/NoesisGodot.Tests.csproj -c Debug

@@ -8,7 +8,7 @@ namespace NoesisGodot;
 /// so this stays minimal. Future home for: XAML preview dock, Noesis Studio "open in" integration.
 /// </summary>
 [Tool]
-public partial class NoesisGuiEditorPlugin : EditorPlugin
+internal partial class NoesisGuiEditorPlugin : EditorPlugin
 {
     private XamlImportPlugin _xamlImporter;
     private NoesisExportPlugin _exportPlugin;

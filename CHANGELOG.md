@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Only `NoesisView`, `NoesisView3D`, `NoesisServer`, and
+  `NoesisRenderingStatus` with its two enums are public now. 1.0 will keep them
+  stable. What the addon needs just for itself is `internal`: `NoesisViewHost`,
+  `NoesisInputMapper`, `NoesisHotReload`, `GodotResourceUtil`, `XamlFile`, the
+  providers for XAML, images and fonts, and the editor plugins. A public class
+  or member of your own that uses one of these types no longer compiles
+- `XamlFile` is no longer in the editor's list of resources to create. It only
+  holds an imported XAML file
+- The README lists all project settings, and every public member has a
+  description
+
 ## 1.0.0-beta.1
 
 The first beta of 1.0. It includes the changes of 0.11.0, which was never

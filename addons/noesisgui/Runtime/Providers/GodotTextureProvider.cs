@@ -7,7 +7,7 @@ namespace NoesisGodot;
 /// FileTextureProvider handles decoding (png/jpg/dds/ktx...) and GPU upload through the active RenderDevice;
 /// we only supply the byte stream. NoesisExportPlugin adds the original files to exported games.
 /// </summary>
-public class GodotTextureProvider : Noesis.FileTextureProvider
+internal class GodotTextureProvider : Noesis.FileTextureProvider
 {
     public override Stream OpenStream(System.Uri uri)
     {

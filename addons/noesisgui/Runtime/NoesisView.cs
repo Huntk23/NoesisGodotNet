@@ -14,7 +14,10 @@ namespace NoesisGodot;
 [GlobalClass]
 public partial class NoesisView : TextureRect
 {
-    /// <summary>The XAML file to show: a full path such as "res://UI/MainMenu.xaml", or a path in 'noesis_gui/resources/root'.</summary>
+    /// <summary>
+    /// The XAML file to show: a full path such as "res://UI/MainMenu.xaml", or a path in 'noesis_gui/resources/root'. It is loaded when the view
+    /// enters the scene tree.
+    /// </summary>
     [Export(PropertyHint.FilePath, "*.xaml")]
     public string Xaml { get; set; } = "";
 
@@ -45,10 +48,13 @@ public partial class NoesisView : TextureRect
         set => _host.ViewModel = value;
     }
 
-    /// <summary>The underlying Noesis view (input, timers). Null before _Ready.</summary>
+    /// <summary>The underlying Noesis view (input, timers). Null as long as Root is null.</summary>
     public Noesis.View View => _host.View;
 
-    /// <summary>The loaded XAML root element. Null before _Ready.</summary>
+    /// <summary>
+    /// The root element of the loaded XAML. Null outside of the scene tree, and when the view could not start, for example because the XAML file
+    /// is missing. A reload creates a new one.
+    /// </summary>
     public Noesis.FrameworkElement Root => _host.Root;
 
     /// <summary>The selected render backend and why it was selected.</summary>
@@ -56,6 +62,7 @@ public partial class NoesisView : TextureRect
 
     internal NoesisViewHost Host => _host;
 
+    /// <summary>Creates a view. It loads its XAML when it enters the scene tree.</summary>
     public NoesisView()
     {
         // Defaults for what the scene left untouched. Its own values are already set when the script is attached, so keep those.

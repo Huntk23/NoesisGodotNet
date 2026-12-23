@@ -8,7 +8,7 @@ namespace NoesisGodot;
 ///
 /// XAML usage: FontFamily="./#My Font Name"  (family name, not filename - same convention as WPF/Noesis).
 /// </summary>
-public class GodotFontProvider : Noesis.FontProvider
+internal class GodotFontProvider : Noesis.FontProvider
 {
     public GodotFontProvider()
     {

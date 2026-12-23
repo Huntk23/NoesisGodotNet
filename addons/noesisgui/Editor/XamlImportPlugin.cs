@@ -9,7 +9,7 @@ namespace NoesisGodot;
 /// exported builds as XamlFile resources without any export-filter configuration.
 /// </summary>
 [Tool]
-public partial class XamlImportPlugin : EditorImportPlugin
+internal partial class XamlImportPlugin : EditorImportPlugin
 {
     public override string _GetImporterName() => "noesisgodot.xaml";
     public override string _GetVisibleName() => "Noesis XAML";

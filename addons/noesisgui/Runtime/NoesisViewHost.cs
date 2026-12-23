@@ -7,7 +7,7 @@ namespace NoesisGodot;
 /// The node-agnostic core of a hosted Noesis view: XAML loading, view/renderer lifecycle, per-frame rendering into a texture,
 /// hot-reload, disposal. NoesisView (2D Control) and NoesisView3D (world-space panel) both wrap this.
 /// </summary>
-public sealed class NoesisViewHost : IDisposable
+internal sealed class NoesisViewHost : IDisposable
 {
     public string Xaml { get; private set; } = "";
 

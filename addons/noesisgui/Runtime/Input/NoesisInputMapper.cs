@@ -6,7 +6,7 @@ namespace NoesisGodot;
 /// Translates Godot pointer events into Noesis view input. Positions from _GuiInput are in Control-local units; a Noesis view expects
 /// pixels of its surface, so they are multiplied by the scale the view is rendered at. Keys and gamepads go through NoesisKeyRouter.
 /// </summary>
-public static class NoesisInputMapper
+internal static class NoesisInputMapper
 {
     /// <returns>true if the event was forwarded (caller should AcceptEvent()).</returns>
     public static bool Forward(Noesis.View view, InputEvent e, float scale = 1f)
