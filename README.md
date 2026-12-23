@@ -7,6 +7,8 @@ to ordinary C# view models, and use it as screen-space or world-space Godot UI.
 > [endorsed by Noesis Technologies in its developer/community forum](https://www.noesisengine.com/forums/viewtopic.php?p=545#p545).
 > It is not developed by or affiliated with Noesis Technologies.
 
+![NoesisGUI in Godot: a menu, themed controls and a 3D panel](.github/preview.gif)
+
 The plugin supports MVVM binding and commands, styled controls, mouse, keyboard, touch and gamepad input, XAML
 hot-reload, 2D controls, and 3D panels. The repository currently targets Godot 4.8 and NoesisGUI 3.2.
 
