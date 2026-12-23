@@ -340,6 +340,8 @@ public sealed class NoesisViewHost : IDisposable
         Noesis.View view = Noesis.GUI.CreateView(root);
         view.SetFlags(Noesis.RenderFlags.PPAA); // smooth edges; no backend uses multisampling
         view.SetScale(_scale);
+        // A new view has the mouse at (0, 0). Move it away before the first layout, or what is there looks hovered until the mouse moves.
+        NoesisInputMapper.MouseLeave(view);
         view.SetSize(_size.X, _size.Y);
         return view;
     }

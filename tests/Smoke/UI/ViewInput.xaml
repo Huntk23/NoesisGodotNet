@@ -14,4 +14,5 @@
         <Border Height="2000" Background="#FF24577A" />
     </ScrollViewer>
     <TextBlock x:Name="Bound" HorizontalAlignment="Left" VerticalAlignment="Bottom" Text="{Binding}" />
+    <Button x:Name="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Width="40" Height="30" Focusable="False" />
 </Grid>

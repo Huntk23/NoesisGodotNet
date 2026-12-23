@@ -55,6 +55,9 @@ released on its own.
 - Keys and gamepad buttons that the UI does not use reach the game
 - The D-pad and left stick no longer move the focus twice
 - Hover effects end when the mouse leaves the view
+- A button in the middle of a new view no longer looks hovered before the mouse
+  has moved. This happened when the view got its size after it was added, for
+  example from a container
 - Keys and mouse buttons no longer stay pressed in the UI when the window loses
   the focus, the game is paused, or the view is hidden while they are down.
   Before, the UI took every key for Alt plus that key after an Alt+Tab

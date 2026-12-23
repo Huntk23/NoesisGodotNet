@@ -84,8 +84,10 @@ public partial class ViewInputRunner : TestScene
         _buttonBehind.Pressed += () => _clicksBehind++;
         hud.AddChild(_buttonBehind);
 
-        _view = new NoesisView { Name = "View", Xaml = Xaml, Size = hud.Size, ViewModel = "from the view model" };
+        _view = new NoesisView { Name = "View", Xaml = Xaml, ViewModel = "from the view model" };
         hud.AddChild(_view);
+        _view.Size = hud.Size; // after the start, like a container
+        Check(!Find<Noesis.Button>("Center").IsMouseOver, "The XAML button in the center was highlighted before the mouse had moved.");
         _game = new GameInputRecorder();
         _viewport.AddChild(_game);
         await WaitForFrames(3);
