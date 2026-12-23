@@ -82,7 +82,8 @@ View models can use `INotifyPropertyChanged` and `ICommand` without depending on
 run in Noesis Studio and ordinary .NET tests.
 
 The default theme is `Theme/NoesisTheme.DarkBlue.xaml`. Change `noesis_gui/theme/xaml` to another embedded theme, your
-own resource dictionary, or an empty value to disable it.
+own resource dictionary, or an empty value to disable it. Text without a `FontFamily` uses the font of the theme, PT Root
+UI, on every platform.
 
 ### Sharing input with the game
 
@@ -111,7 +112,10 @@ view models; invalid saves keep the last valid view and display the parse error.
 - Noesis needs the original files of fonts and images, so exports contain them next to the versions that Godot imported.
   Set a file that only the UI uses to **Keep File (exported as is)** in the Import dock to export it just once. This also
   works for files outside that folder.
-- Reference fonts by family, for example `FontFamily="./#Orbitron"`.
+- Reference fonts by family, for example `FontFamily="./#Orbitron"`. Set `TextElement.FontFamily` on the root element to
+  change the font of a whole page.
+- Characters that a font does not have, such as Chinese ones, come from the fonts of the player's system. Ship a font
+  for every language of your game, because these fonts differ from system to system.
 - The Noesis Inspector can connect to debug builds only. Release exports do not open its network port.
 
 ## Rendering

@@ -15,6 +15,9 @@ released on its own.
   `Background="Transparent"` to catch them, as in WPF
 - The mouse wheel scrolls three lines per notch, the Windows default. It
   scrolled almost five times as far before
+- Text without a `FontFamily` uses PT Root UI, the font of the Noesis theme. It
+  was Arial on Windows and a system font on Linux. Set `TextElement.FontFamily`
+  on the root element to choose another one
 - `NoesisInputMapper.Forward` handles pointer events only and takes a scale
   instead of a source control. `OffscreenGLBackend` is no longer public
 
@@ -41,6 +44,9 @@ released on its own.
 - Exceptions in event handlers, converters and bindings show up in the log.
   They used to disappear
 - A UI can close or replace its own view, for example when an animation ends
+- Chinese, Japanese and Korean characters come from the fonts of the system when
+  the font of the text does not have them. macOS has its own list of fonts; the
+  old one named only fonts that a Mac does not have
 
 ### Input and layout
 

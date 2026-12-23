@@ -25,8 +25,8 @@
         <Style TargetType="Ellipse">
             <Setter Property="Margin" Value="6" />
         </Style>
+        <!-- Without a FontFamily, so that the picture also shows if the font of the theme is the default. -->
         <Style TargetType="TextBlock">
-            <Setter Property="FontFamily" Value="{StaticResource Font.Family.Default}" />
             <Setter Property="FontSize" Value="42" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="HorizontalAlignment" Value="Center" />

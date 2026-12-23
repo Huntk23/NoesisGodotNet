@@ -82,18 +82,15 @@ public static class NoesisServer
             // routes it to its Godot node.
             Noesis.GUI.SetCursorCallback((view, cursor) => { NoesisHotReload.FindByView(view)?.NotifyCursor(NoesisInputMapper.MapCursor(cursor)); });
 
-            // Sensible text defaults. Fallbacks must be fonts that actually exist per platform — Arial/Segoe don't exist on Linux (glyphs
-            // would render as missing-glyph tall rectangle boxes with X's).
-            string[] fontFallbacks = OperatingSystem.IsWindows() ? ["Arial", "Segoe UI Emoji"] : ["Noto Sans", "DejaVu Sans", "Liberation Sans", "Noto Color Emoji"];
-            Noesis.GUI.SetFontFallbacks(fontFallbacks);
-            Noesis.GUI.SetFontDefaultProperties(15.0f, Noesis.FontWeight.Normal, Noesis.FontStretch.Normal, Noesis.FontStyle.Normal);
-
             // Theme: implicit styles/templates for all controls. Without one, untemplated controls render as Noesis's pink fallback.
             // Default is the official theme embedded in Noesis.GUI.Extensions; set the project setting to "" to opt out, or point it at your own
             // ResourceDictionary (res:// paths work through the providers). Read directly (not GetSetting): an explicit EMPTY value means
             // "no theme", which GetSetting would override with the fallback.
             string theme = ProjectSettings.HasSetting("noesis_gui/theme/xaml") ? (string) ProjectSettings.GetSetting("noesis_gui/theme/xaml") : "Theme/NoesisTheme.DarkBlue.xaml";
-            if (!string.IsNullOrEmpty(theme))
+            bool hasTheme = !string.IsNullOrEmpty(theme);
+            Noesis.GUI.SetFontFallbacks(GetFontFallbacks(hasTheme));
+            Noesis.GUI.SetFontDefaultProperties(15.0f, Noesis.FontWeight.Normal, Noesis.FontStretch.Normal, Noesis.FontStyle.Normal);
+            if (hasTheme)
             {
                 try
                 {
@@ -110,6 +107,21 @@ public static class NoesisServer
         }
 
         NoesisHotReload.Start(_xamlProvider);
+    }
+
+    /// <summary>
+    /// The fonts for text without a FontFamily, and for characters that its font does not have. The first one comes with the theme. The others
+    /// belong to the player's system, so every platform has its own. A character that none of them has shows as a box.
+    /// </summary>
+    private static string[] GetFontFallbacks(bool hasTheme)
+    {
+        string[] systemFonts = OS.GetName() switch
+        {
+            "Windows" => ["Arial", "Segoe UI Emoji", "Microsoft Sans Serif", "Microsoft YaHei", "Malgun Gothic"],
+            "macOS" => ["Arial", "Arial Unicode MS"],
+            _ => ["Noto Sans", "DejaVu Sans", "Liberation Sans", "Noto Color Emoji", "Noto Sans CJK SC", "Noto Sans CJK KR", "Noto Sans CJK JP"],
+        };
+        return hasTheme ? ["Theme/Fonts/#PT Root UI", .. systemFonts] : systemFonts;
     }
 
     internal static int LogErrorCount;
