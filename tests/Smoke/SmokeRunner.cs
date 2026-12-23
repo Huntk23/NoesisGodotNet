@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 
@@ -15,10 +18,22 @@ public partial class SmokeRunner : TestScene
     private static readonly Vector2I InitialSize = new(320, 180);
     private static readonly Vector2I ResizedSize = new(640, 360);
 
+    // Hot reload watches this folder. Several tests can run at the same time, so each has its own.
+    private static readonly string ResourceRoot = $"res://.godot/smoke-{OS.GetProcessId()}";
+
     protected override string Title => "Smoke";
+
+    public override void _EnterTree()
+    {
+        base._EnterTree();
+        ProjectSettings.SetSetting("noesis_gui/resources/root", ResourceRoot);
+        Directory.CreateDirectory(ProjectSettings.GlobalizePath(ResourceRoot));
+    }
 
     protected override async Task RunAsync()
     {
+        CheckPaths();
+
         var view = new NoesisView
         {
             Name = "SmokeView",
@@ -77,6 +92,14 @@ public partial class SmokeRunner : TestScene
         Require(!IsInstanceValid(view), "Godot node was not freed.");
 
         await CheckClosingOtherViewsAsync();
+        await CheckHotReloadAsync();
+    }
+
+    /// <summary>Noesis makes the first folder of a full path lower case.</summary>
+    private static void CheckPaths()
+    {
+        string path = GodotResourceUtil.ToResPath("res://properties/AssemblyInfo.cs");
+        Require(path == "res://Properties/AssemblyInfo.cs", $"The path of a file in 'Properties' became {path}.");
     }
 
     /// <summary>A static UI must not be drawn again and again, and a change must still show up.</summary>
@@ -183,6 +206,51 @@ public partial class SmokeRunner : TestScene
         }
 
         kept.Free();
+    }
+
+    /// <summary>A saved file must show up in every view that uses it, whatever the XAML of the view calls the file.</summary>
+    private async Task CheckHotReloadAsync()
+    {
+        const string namespaces = "xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'";
+        string folder = ProjectSettings.GlobalizePath(ResourceRoot);
+        var views = new Dictionary<string, NoesisView>();
+        SaveStyle(100);
+        foreach (string source in new[] { "Style.xaml", "/Style.xaml", $"{ResourceRoot}/Style.xaml", "/Game;component/Style.xaml" })
+        {
+            string page = $"Page{views.Count}.xaml";
+            File.WriteAllText($"{folder}/{page}",
+                $"<Grid {namespaces} Background='Red'><Grid.Resources><ResourceDictionary Source='{source}' /></Grid.Resources><Border x:Name='Box' Style='{{StaticResource Box}}' /></Grid>");
+            views[source] = new NoesisView { Xaml = page };
+            AddChild(views[source]);
+        }
+
+        await RequireWidthAsync(100);
+        SaveStyle(200);
+        await RequireWidthAsync(200);
+        foreach (NoesisView view in views.Values)
+        {
+            view.Free();
+        }
+
+        Directory.Delete(folder, true);
+
+        void SaveStyle(int width) =>
+            File.WriteAllText($"{folder}/Style.xaml", $"<ResourceDictionary {namespaces}><Style x:Key='Box' TargetType='Border'><Setter Property='Width' Value='{width}' /></Style></ResourceDictionary>");
+
+        async Task RequireWidthAsync(float width)
+        {
+            for (var tries = 0; tries < 50 && views.Values.Any(view => GetWidth(view) != width); tries++)
+            {
+                await ToSignal(GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
+            }
+
+            foreach ((string source, NoesisView view) in views)
+            {
+                Require(GetWidth(view) == width, $"The view with the style '{source}' has the width {GetWidth(view)} instead of {width}.");
+            }
+        }
+
+        static float? GetWidth(NoesisView view) => (view.Root?.FindName("Box") as Noesis.Border)?.ActualWidth;
     }
 
     private NoesisView AddView(string name)

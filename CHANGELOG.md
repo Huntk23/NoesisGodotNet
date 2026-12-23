@@ -66,6 +66,20 @@ released on its own.
   XAML again instead of staying blank
 - `Material` set in the scene is no longer replaced
 
+### XAML files
+
+- Full paths such as `res://UI/Main.xaml` work in exported games and on Linux.
+  XAML, images and fonts were not found there when the first folder had a
+  capital letter
+- The first folder of a full path can have any name. A space, as in
+  `res://Game UI/Main.xaml`, was an error
+- Paths as WPF writes them, such as `/MyGame;component/Images/logo.png`, lead to
+  the UI folder
+- `Xaml` has a file dialog in the inspector
+- Hot reload updates styles and other dictionaries in every view that uses them,
+  whatever kind of path the XAML has for them
+- A missing XAML file is logged with the name of the node that needs it
+
 ### Exports
 
 - The Noesis license is copied into exported games, and the export dialog warns

@@ -9,6 +9,7 @@ public sealed class GodotResourceUtilTests
     [InlineData("Images\\logo.png", "Images/logo.png")]
     [InlineData("/Images/logo.png", "Images/logo.png")]
     [InlineData("https://example.test/UI/Main.xaml?theme=dark", "UI/Main.xaml")]
+    [InlineData("https://example.test/Images/My Logo.png", "Images/My Logo.png")]
     public void GetRawPath_NormalizesSupportedUriForms(string value, string expected)
     {
         var uri = new Uri(value, UriKind.RelativeOrAbsolute);
@@ -27,7 +28,11 @@ public sealed class GodotResourceUtilTests
     [InlineData("", "")]
     [InlineData("\\UI\\Main.xaml", "UI/Main.xaml")]
     [InlineData("RES:////UI/Main.xaml", "res://UI/Main.xaml")]
+    [InlineData("res:/UI/Main.xaml", "res://UI/Main.xaml")]
+    [InlineData("res://", "res://")]
     [InlineData("res://MixedCase/Main.xaml", "res://MixedCase/Main.xaml")]
+    [InlineData("/MyGame;component/Images/logo.png", "Images/logo.png")]
+    [InlineData("res:///MyGame;component/Images/logo.png", "Images/logo.png")]
     public void NormalizePath_PreservesResourceIdentityWhileNormalizingSeparators(string? value, string expected)
     {
         Assert.Equal(expected, GodotResourceUtil.NormalizePath(value!));
@@ -42,6 +47,29 @@ public sealed class GodotResourceUtilTests
     public void JoinPath_HandlesRootsAndAbsoluteOverrides(string root, string relative, string expected)
     {
         Assert.Equal(expected, GodotResourceUtil.JoinPath(root, relative));
+    }
+
+    [Theory]
+    [InlineData("Main.xaml", "res://UI", "Main.xaml")]
+    [InlineData("/Pages/Main.xaml", "res://UI", "Pages/Main.xaml")]
+    [InlineData("res://UI/Main.xaml", "res://UI", "Main.xaml")]
+    [InlineData("res://UI/Pages/Main.xaml", "res://UI/", "Pages/Main.xaml")]
+    [InlineData("res://UI/Main.xaml", "res://", "UI/Main.xaml")]
+    [InlineData("res://Shared/Main.xaml", "res://UI", "res:///Shared/Main.xaml")]
+    [InlineData("res://Main.xaml", "res://UI", "res:///Main.xaml")]
+    public void ToNoesisPath_IsRelativeInTheResourceRoot(string xaml, string root, string expected)
+    {
+        Assert.Equal(expected, GodotResourceUtil.ToNoesisPath(xaml, root));
+    }
+
+    [Theory]
+    [InlineData("res://ui/Main.xaml", "res://UI/Main.xaml")]
+    [InlineData("res://hud.xaml", "res://Hud.xaml")]
+    [InlineData("res://art/Logo.png", "res://art/Logo.png")]
+    [InlineData("res://missing/Main.xaml", "res://missing/Main.xaml")]
+    public void RestoreCase_UsesTheNameInTheProject(string path, string expected)
+    {
+        Assert.Equal(expected, GodotResourceUtil.RestoreCase(path, ["Art", "art", "UI", "Hud.xaml"]));
     }
 
     [Theory]

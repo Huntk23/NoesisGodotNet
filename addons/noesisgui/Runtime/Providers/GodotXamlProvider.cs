@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using Godot;
 
@@ -16,10 +18,17 @@ namespace NoesisGodot;
 /// </summary>
 public class GodotXamlProvider : Noesis.XamlProvider
 {
+    private readonly Dictionary<string, HashSet<string>> _uris = new(StringComparer.OrdinalIgnoreCase); // what Noesis calls each file
+
     public override Stream LoadXaml(System.Uri uri)
     {
         string resPath = GodotResourceUtil.ToResPath(uri);
+        if (!_uris.TryGetValue(resPath, out HashSet<string> uris))
+        {
+            _uris[resPath] = uris = [];
+        }
 
+        uris.Add(uri.OriginalString);
         if (Godot.FileAccess.FileExists(resPath))
         {
             return GodotResourceUtil.OpenRead(resPath, "XAML");
@@ -40,12 +49,30 @@ public class GodotXamlProvider : Noesis.XamlProvider
         GD.PushWarning($"[NoesisGUI] XAML not found: {resPath}");
         return null;
     }
+
+    /// <summary>
+    /// Makes Noesis read a file again. It keeps a file once for every URI that XAML refers to it with, for example "Styles.xaml",
+    /// "res://ui/Styles.xaml" and "/MyGame;component/Styles.xaml".
+    /// </summary>
+    internal void RaiseFileChanged(string resPath)
+    {
+        if (_uris.TryGetValue(resPath, out HashSet<string> uris))
+        {
+            foreach (string uri in uris.ToArray()) // Noesis loads the file again in between
+            {
+                RaiseXamlChanged(new System.Uri(uri, UriKind.RelativeOrAbsolute));
+            }
+        }
+    }
 }
 
 /// <summary>Shared res:// resolution helpers for the providers.</summary>
 public static class GodotResourceUtil
 {
     private const string ResPrefix = "res://";
+    private const string WpfComponent = ";component/";
+
+    internal static string ResourceRoot => NoesisServer.GetSetting("noesis_gui/resources/root", "res://UI");
 
     public static string ToResPath(System.Uri uri)
     {
@@ -64,7 +91,9 @@ public static class GodotResourceUtil
             return "";
         }
 
-        string raw = uri.IsAbsoluteUri && !uri.Scheme.Equals("res", StringComparison.OrdinalIgnoreCase) ? uri.AbsolutePath : uri.OriginalString;
+        // WPF's pack URIs are absolute, too. The path of "pack://application:,,,/Images/My Logo.png" is "/Images/My%20Logo.png".
+        bool isGodotPath = !uri.IsAbsoluteUri || uri.Scheme.Equals("res", StringComparison.OrdinalIgnoreCase);
+        string raw = isGodotPath ? uri.OriginalString : Uri.UnescapeDataString(uri.AbsolutePath);
         return NormalizePath(raw);
     }
 
@@ -74,19 +103,41 @@ public static class GodotResourceUtil
 
         if (IsResPath(raw))
         {
-            return raw;
+            return RestoreCase(raw, GetProjectEntries());
         }
 
-        string root = NormalizePath(NoesisServer.GetSetting("noesis_gui/resources/root", "res://UI"));
-        return JoinPath(root, raw);
+        return JoinPath(ResourceRoot, raw);
+    }
+
+    /// <summary>
+    /// The path that Noesis should load a view from. A file in the resource root gets its relative path, so that Noesis knows each file by one
+    /// name only. For the others, the third slash keeps Noesis from taking the first folder for a host, see RestoreCase().
+    /// </summary>
+    public static string ToNoesisPath(string xaml, string root)
+    {
+        string path = NormalizePath(xaml);
+        if (!IsResPath(path))
+        {
+            return path;
+        }
+
+        return IsInFolder(path, root) ? path[NormalizePath(root).TrimEnd('/').Length..].TrimStart('/') : $"{ResPrefix}/{path[ResPrefix.Length..]}";
     }
 
     public static string NormalizePath(string raw)
     {
         string normalized = (raw ?? "").Replace('\\', '/');
-        if (normalized.StartsWith(ResPrefix, StringComparison.OrdinalIgnoreCase))
+
+        // WPF names the assembly too, as in "/MyGame;component/Images/logo.png". Here, every such file is in the resource root.
+        int component = normalized.IndexOf(WpfComponent, StringComparison.OrdinalIgnoreCase);
+        if (component >= 0)
         {
-            return ResPrefix + normalized[ResPrefix.Length..].TrimStart('/');
+            normalized = normalized[(component + WpfComponent.Length)..];
+        }
+
+        if (normalized.StartsWith("res:/", StringComparison.OrdinalIgnoreCase)) // Noesis leaves out a slash when it reloads a file
+        {
+            return ResPrefix + normalized["res:/".Length..].TrimStart('/');
         }
 
         return normalized.TrimStart('/');
@@ -94,6 +145,45 @@ public static class GodotResourceUtil
 
     public static bool IsResPath(string path) =>
         path?.StartsWith(ResPrefix, StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>
+    /// Noesis takes the first name after "res://" for a host, as in "https://", and makes it lower case: "res://UI/Main.xaml" arrives as
+    /// "res://ui/Main.xaml". Windows finds that anyway, but Linux and exported games do not.
+    /// </summary>
+    /// <param name="projectEntries">The names of the files and folders directly in res://.</param>
+    public static string RestoreCase(string path, IEnumerable<string> projectEntries)
+    {
+        int end = path.IndexOf('/', ResPrefix.Length);
+        string name = end < 0 ? path[ResPrefix.Length..] : path[ResPrefix.Length..end];
+        string restored = name;
+        foreach (string entry in projectEntries)
+        {
+            if (entry == name)
+            {
+                return path;
+            }
+
+            if (entry.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                restored = entry;
+            }
+        }
+
+        return ResPrefix + restored + (end < 0 ? "" : path[end..]);
+    }
+
+    private static IEnumerable<string> GetProjectEntries()
+    {
+        foreach (string folder in DirAccess.GetDirectoriesAt(ResPrefix))
+        {
+            yield return folder;
+        }
+
+        foreach (string file in DirAccess.GetFilesAt(ResPrefix))
+        {
+            yield return file.TrimSuffix(".import"); // an exported game has only this one of an imported file
+        }
+    }
 
     /// <summary>Whether a file is in a folder or in one of its subfolders.</summary>
     public static bool IsInFolder(string path, string folder) =>

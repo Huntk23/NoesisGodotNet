@@ -49,7 +49,7 @@ Godot 4.7 projects can use it too when they target `net10.0`; CI checks that it 
 
 3. Build once, then enable **NoesisGodotNet** under **Project Settings > Plugins**.
 4. Configure your license as described in [License key](#license-key).
-5. Set `noesis_gui/resources/root` to your UI folder, add a `NoesisView`, and assign its `Xaml` property.
+5. Set `noesis_gui/resources/root` to your UI folder, add a `NoesisView`, and choose its `Xaml` file.
 
 ### License key
 

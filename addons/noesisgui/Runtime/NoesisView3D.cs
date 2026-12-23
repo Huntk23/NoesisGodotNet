@@ -15,8 +15,8 @@ namespace NoesisGodot;
 [GlobalClass]
 public partial class NoesisView3D : StaticBody3D
 {
-    /// <summary>XAML to load, relative to the provider root, e.g. "ThemeLab.xaml".</summary>
-    [Export]
+    /// <summary>The XAML file to show: a full path such as "res://UI/MainMenu.xaml", or a path in 'noesis_gui/resources/root'.</summary>
+    [Export(PropertyHint.FilePath, "*.xaml")]
     public string Xaml { get; set; } = "";
 
     /// <summary>Panel size in world units (meters).</summary>

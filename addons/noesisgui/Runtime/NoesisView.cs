@@ -14,9 +14,8 @@ namespace NoesisGodot;
 [GlobalClass]
 public partial class NoesisView : TextureRect
 {
-    /// <summary>XAML to load, relative to the provider root (see 'noesis_gui/resources/root'), e.g. "MainMenu.xaml".
-    /// Absolute res:// paths are also accepted.</summary>
-    [Export]
+    /// <summary>The XAML file to show: a full path such as "res://UI/MainMenu.xaml", or a path in 'noesis_gui/resources/root'.</summary>
+    [Export(PropertyHint.FilePath, "*.xaml")]
     public string Xaml { get; set; } = "";
 
     /// <summary>Update the UI every frame and draw it whenever it changed. Disable to update only when RequestRedraw() is called.</summary>

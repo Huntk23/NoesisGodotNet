@@ -78,6 +78,12 @@ public static class NoesisServer
 
             // Resource providers ---------------------------------------
             // All XAML/image/font URIs resolve against res:// paths, so assets live inside the Godot project and ship in the PCK.
+            // Without this, .NET rejects a full path when its first folder could not be the name of a web server, for example "res://Game UI/".
+            if (!UriParser.IsKnownScheme("res"))
+            {
+                UriParser.Register(new GenericUriParser(GenericUriParserOptions.GenericAuthority | GenericUriParserOptions.AllowEmptyAuthority), "res", -1);
+            }
+
             _xamlProvider = new GodotXamlProvider();
             Noesis.GUI.SetXamlProvider(_xamlProvider);
             Noesis.GUI.SetTextureProvider(new GodotTextureProvider());

@@ -90,17 +90,12 @@ public sealed class NoesisViewHost : IDisposable
         Noesis.FrameworkElement root;
         try
         {
-            root = (Noesis.FrameworkElement) Noesis.GUI.LoadXaml(Xaml);
+            root = LoadRoot();
         }
         catch (Exception e)
         {
             GD.PushError($"[NoesisGUI] {_ownerName}: failed to load '{Xaml}': {e.Message}");
             return false;
-        }
-
-        if (_viewModel != null)
-        {
-            root.DataContext = _viewModel;
         }
 
         Noesis.View view = null;
@@ -289,12 +284,7 @@ public sealed class NoesisViewHost : IDisposable
         bool rendererInitialized = false;
         try
         {
-            newRoot = (Noesis.FrameworkElement) Noesis.GUI.LoadXaml(Xaml);
-            if (_viewModel != null)
-            {
-                newRoot.DataContext = _viewModel;
-            }
-
+            newRoot = LoadRoot();
             newView = CreateView(newRoot);
             InitializeRenderer(newView, _backend);
             rendererInitialized = true;
@@ -333,6 +323,19 @@ public sealed class NoesisViewHost : IDisposable
         Texture = null;
         _isActive = false;
         RenderingStatus = NoesisRenderingStatus.NotInitialized;
+    }
+
+    private Noesis.FrameworkElement LoadRoot()
+    {
+        // Noesis returns null when it cannot find the file.
+        string path = GodotResourceUtil.ToNoesisPath(Xaml, GodotResourceUtil.ResourceRoot);
+        var root = (Noesis.FrameworkElement) Noesis.GUI.LoadXaml(path) ?? throw new InvalidOperationException("The file was not found.");
+        if (_viewModel != null)
+        {
+            root.DataContext = _viewModel;
+        }
+
+        return root;
     }
 
     private Noesis.View CreateView(Noesis.FrameworkElement root)
