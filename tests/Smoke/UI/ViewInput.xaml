@@ -1,0 +1,18 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- The grid has no background on purpose: everything outside the controls is empty. -->
+    <StackPanel HorizontalAlignment="Left" VerticalAlignment="Top" Width="120">
+        <Button x:Name="First" Height="30" Content="First" />
+        <Button x:Name="Second" Height="30" Content="Second" />
+        <TextBox x:Name="Input" Height="30" />
+        <ComboBox x:Name="Choice" Height="30" SelectedIndex="0">
+            <ComboBoxItem>One</ComboBoxItem>
+            <ComboBoxItem>Two</ComboBoxItem>
+        </ComboBox>
+    </StackPanel>
+    <ScrollViewer x:Name="Scroller" HorizontalAlignment="Right" VerticalAlignment="Top" Width="120" Height="100">
+        <Border Height="2000" Background="#FF24577A" />
+    </ScrollViewer>
+    <TextBlock x:Name="Bound" HorizontalAlignment="Left" VerticalAlignment="Bottom" Text="{Binding}" />
+    <Button x:Name="Center" HorizontalAlignment="Center" VerticalAlignment="Center" Width="40" Height="30" Focusable="False" />
+</Grid>

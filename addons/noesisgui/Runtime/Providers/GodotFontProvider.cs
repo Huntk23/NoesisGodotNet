@@ -35,6 +35,15 @@ public class GodotFontProvider : Noesis.FontProvider
         using var dir = DirAccess.Open(resFolder);
         if (dir == null)
         {
+            // XAML can name the theme as in WPF: "/Noesis.GUI.Extensions;component/Theme/NoesisTheme.DarkBlue.xaml"
+            foreach ((string themeFolder, string filename) in NoesisThemeResources.EnumerateFonts())
+            {
+                if (folder != null && themeFolder == GodotResourceUtil.GetRawPath(folder))
+                {
+                    RegisterFont(folder, filename);
+                }
+            }
+
             return; // no fonts folder is fine — system fallbacks still apply
         }
 

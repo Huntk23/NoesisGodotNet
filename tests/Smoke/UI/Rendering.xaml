@@ -1,0 +1,129 @@
+<!-- One cell for each thing that a render backend has to draw. RenderingRunner compares them with Rendering.png. -->
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:noesis="clr-namespace:NoesisGUIExtensions;assembly=Noesis.GUI.Extensions">
+    <Grid.Resources>
+        <LinearGradientBrush x:Key="Linear" StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Offset="0" Color="#FFFF4020" />
+            <GradientStop Offset="0.4" Color="#8020C040" />
+            <GradientStop Offset="1" Color="#FF3050FF" />
+        </LinearGradientBrush>
+        <RadialGradientBrush x:Key="Radial" GradientOrigin="0.3,0.6" Center="0.45,0.5" RadiusX="0.6" RadiusY="0.5">
+            <GradientStop Offset="0" Color="White" />
+            <GradientStop Offset="0.5" Color="#A0F08020" />
+            <GradientStop Offset="1" Color="#FF402060" />
+        </RadialGradientBrush>
+        <ImageBrush x:Key="Pattern" ImageSource="Tile.png" />
+        <ImageBrush x:Key="PatternClamp" ImageSource="Tile.png" Stretch="Uniform" />
+        <ImageBrush x:Key="PatternRepeat" ImageSource="Tile.png" TileMode="Tile" ViewportUnits="Absolute" Viewport="3,2,24,16" />
+        <ImageBrush x:Key="PatternMirrorU" ImageSource="Tile.png" TileMode="FlipX" ViewportUnits="Absolute" Viewport="3,2,24,16" />
+        <ImageBrush x:Key="PatternMirrorV" ImageSource="Tile.png" TileMode="FlipY" ViewportUnits="Absolute" Viewport="3,2,24,16" />
+        <ImageBrush x:Key="PatternMirror" ImageSource="Tile.png" TileMode="FlipXY" ViewportUnits="Absolute" Viewport="3,2,24,16" />
+        <Style TargetType="Rectangle">
+            <Setter Property="Margin" Value="6" />
+        </Style>
+        <Style TargetType="Ellipse">
+            <Setter Property="Margin" Value="6" />
+        </Style>
+        <!-- Without a FontFamily, so that the picture also shows if the font of the theme is the default. -->
+        <Style TargetType="TextBlock">
+            <Setter Property="FontSize" Value="42" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Grid.Resources>
+    <WrapPanel x:Name="Cells">
+        <WrapPanel.Resources>
+            <Style TargetType="Grid">
+                <Setter Property="Width" Value="96" />
+                <Setter Property="Height" Value="64" />
+            </Style>
+        </WrapPanel.Resources>
+
+        <!-- Shapes -->
+        <Grid x:Name="Solid"><Rectangle Fill="#C0FF8040" /></Grid>
+        <Grid x:Name="SolidSmooth"><Ellipse Fill="#C0FF8040" /></Grid>
+        <Grid x:Name="SolidJagged"><Ellipse Fill="#C0FF8040" noesis:Element.PPAAMode="Disabled" /></Grid>
+        <Grid x:Name="Linear"><Rectangle Fill="{StaticResource Linear}" /></Grid>
+        <Grid x:Name="LinearSmooth"><Ellipse Fill="{StaticResource Linear}" Opacity="0.7" /></Grid>
+        <Grid x:Name="LinearRepeat"><Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0.4,0" EndPoint="0.5,0.1" SpreadMethod="Repeat"><GradientStop Offset="0" Color="Red" /><GradientStop Offset="1" Color="Blue" /></LinearGradientBrush></Rectangle.Fill></Rectangle></Grid>
+        <Grid x:Name="LinearReflect"><Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0.4,0" EndPoint="0.5,0.1" SpreadMethod="Reflect"><GradientStop Offset="0" Color="Red" /><GradientStop Offset="1" Color="Blue" /></LinearGradientBrush></Rectangle.Fill></Rectangle></Grid>
+        <Grid x:Name="Radial"><Rectangle Fill="{StaticResource Radial}" /></Grid>
+        <Grid x:Name="RadialSmooth"><Ellipse Fill="{StaticResource Radial}" Opacity="0.7" /></Grid>
+        <Grid x:Name="RadialRepeat"><Rectangle><Rectangle.Fill><RadialGradientBrush RadiusX="0.15" RadiusY="0.2" SpreadMethod="Repeat"><GradientStop Offset="0" Color="Red" /><GradientStop Offset="1" Color="Blue" /></RadialGradientBrush></Rectangle.Fill></Rectangle></Grid>
+
+        <!-- Image brushes -->
+        <Grid x:Name="Pattern"><Rectangle Fill="{StaticResource Pattern}" Opacity="0.8" /></Grid>
+        <Grid x:Name="PatternClamp"><Rectangle Fill="{StaticResource PatternClamp}" Margin="8" /></Grid>
+        <Grid x:Name="PatternRepeat"><Rectangle Fill="{StaticResource PatternRepeat}" /></Grid>
+        <Grid x:Name="PatternMirrorU"><Rectangle Fill="{StaticResource PatternMirrorU}" /></Grid>
+        <Grid x:Name="PatternMirrorV"><Rectangle Fill="{StaticResource PatternMirrorV}" /></Grid>
+        <Grid x:Name="PatternMirror"><Rectangle Fill="{StaticResource PatternMirror}" /></Grid>
+        <Grid x:Name="PatternSmooth"><Ellipse Fill="{StaticResource Pattern}" Opacity="0.8" /></Grid>
+        <Grid x:Name="PatternClampSmooth"><Ellipse Fill="{StaticResource PatternClamp}" Margin="8" /></Grid>
+        <Grid x:Name="PatternRepeatSmooth"><Ellipse Fill="{StaticResource PatternRepeat}" /></Grid>
+        <Grid x:Name="PatternMirrorUSmooth"><Ellipse Fill="{StaticResource PatternMirrorU}" /></Grid>
+        <Grid x:Name="PatternMirrorVSmooth"><Ellipse Fill="{StaticResource PatternMirrorV}" /></Grid>
+        <Grid x:Name="PatternMirrorSmooth"><Ellipse Fill="{StaticResource PatternMirror}" /></Grid>
+
+        <!-- Images -->
+        <Grid x:Name="Image"><Image Source="Photo.png" Margin="6" /></Grid>
+        <Grid x:Name="ImageSmall"><Image Source="Photo.png" Width="37" /></Grid>
+        <Grid x:Name="ImageTiny"><Image Source="Photo.png" Width="11" /></Grid>
+        <Grid x:Name="ImageRotated"><Image Source="Tile.png" Width="60"><Image.RenderTransform><RotateTransform Angle="25" CenterX="30" CenterY="20" /></Image.RenderTransform></Image></Grid>
+        <Grid x:Name="ImageNearest"><Image Source="Tile.png" Width="80" RenderOptions.BitmapScalingMode="NearestNeighbor" /></Grid>
+        <Grid x:Name="VisualBrush"><Rectangle><Rectangle.Fill><VisualBrush Visual="{Binding ElementName=Radial}" /></Rectangle.Fill></Rectangle></Grid>
+
+        <!-- Text -->
+        <Grid x:Name="TextSolid"><TextBlock Text="Rgy" Foreground="#C0FF8040" /></Grid>
+        <Grid x:Name="TextLinear"><TextBlock Text="Rgy" Foreground="{StaticResource Linear}" /></Grid>
+        <Grid x:Name="TextRadial"><TextBlock Text="Rgy" Foreground="{StaticResource Radial}" /></Grid>
+        <Grid x:Name="TextPattern"><TextBlock Text="Rgy" Foreground="{StaticResource Pattern}" /></Grid>
+        <Grid x:Name="TextPatternClamp"><TextBlock Text="Rgy" Foreground="{StaticResource PatternClamp}" /></Grid>
+        <Grid x:Name="TextPatternRepeat"><TextBlock Text="Rgy" Foreground="{StaticResource PatternRepeat}" /></Grid>
+        <Grid x:Name="TextPatternMirrorU"><TextBlock Text="Rgy" Foreground="{StaticResource PatternMirrorU}" /></Grid>
+        <Grid x:Name="TextPatternMirrorV"><TextBlock Text="Rgy" Foreground="{StaticResource PatternMirrorV}" /></Grid>
+        <Grid x:Name="TextPatternMirror"><TextBlock Text="Rgy" Foreground="{StaticResource PatternMirror}" /></Grid>
+        <Grid x:Name="TextSmall"><StackPanel VerticalAlignment="Top" Margin="0,8,0,0"><TextBlock Text="Seven pixels high" FontSize="7" FontWeight="Normal" Foreground="White" /><TextBlock Text="Ten pixels high" FontSize="10" FontWeight="Normal" Foreground="White" /><TextBlock Text="Fourteen" FontSize="14" FontWeight="Normal" Foreground="White" /></StackPanel></Grid>
+        <Grid x:Name="TextHuge" ClipToBounds="True"><TextBlock Text="Q" FontSize="130" Foreground="White" Margin="-60" /></Grid>
+        <Grid x:Name="TextRotated"><TextBlock Text="Rgy" FontSize="24" Foreground="White" RenderTransformOrigin="0.5,0.5"><TextBlock.RenderTransform><RotateTransform Angle="-35" /></TextBlock.RenderTransform></TextBlock></Grid>
+        <Grid x:Name="TextOutline"><TextBlock Text="Rgy" Foreground="White" noesis:Text.Stroke="Red" noesis:Text.StrokeThickness="3" /></Grid>
+
+        <!-- Groups: everything below is drawn into another texture first. -->
+        <Grid x:Name="Group"><Canvas Opacity="0.5"><Rectangle Fill="Red" Width="50" Height="36" /><Rectangle Fill="Blue" Width="50" Height="36" Canvas.Left="24" Canvas.Top="16" /></Canvas></Grid>
+        <Grid x:Name="GroupNested"><Canvas Opacity="0.8"><Rectangle Fill="Red" Width="50" Height="36" /><Canvas Opacity="0.5" Canvas.Left="20"><Rectangle Fill="Lime" Width="50" Height="36" /><Rectangle Fill="Blue" Width="40" Height="36" Canvas.Left="16" Canvas.Top="16" /></Canvas></Canvas></Grid>
+        <Grid x:Name="MaskLinear"><Canvas OpacityMask="{StaticResource Linear}"><Ellipse Fill="Red" Width="60" Height="50" /><Rectangle Fill="Blue" Width="50" Height="36" Canvas.Left="30" Canvas.Top="16" /></Canvas></Grid>
+        <Grid x:Name="MaskRadial"><Canvas OpacityMask="{StaticResource Radial}"><Ellipse Fill="Red" Width="60" Height="50" /><Rectangle Fill="Blue" Width="50" Height="36" Canvas.Left="30" Canvas.Top="16" /></Canvas></Grid>
+        <Grid x:Name="MaskPattern"><Canvas OpacityMask="{StaticResource Pattern}"><Ellipse Fill="Red" Width="60" Height="50" /><Rectangle Fill="Blue" Width="50" Height="36" Canvas.Left="30" Canvas.Top="16" /></Canvas></Grid>
+        <Grid x:Name="MaskPatternClamp"><Canvas OpacityMask="{StaticResource PatternClamp}"><Ellipse Fill="Red" Width="60" Height="50" /><Rectangle Fill="Blue" Width="52" Height="36" Canvas.Left="30" Canvas.Top="16" /></Canvas></Grid>
+        <Grid x:Name="MaskPatternRepeat"><Canvas OpacityMask="{StaticResource PatternRepeat}"><Ellipse Fill="Red" Width="60" Height="50" /><Rectangle Fill="Blue" Width="50" Height="36" Canvas.Left="30" Canvas.Top="16" /></Canvas></Grid>
+        <Grid x:Name="MaskPatternMirrorU"><Canvas OpacityMask="{StaticResource PatternMirrorU}"><Ellipse Fill="Red" Width="60" Height="50" /><Rectangle Fill="Blue" Width="50" Height="36" Canvas.Left="30" Canvas.Top="16" /></Canvas></Grid>
+        <Grid x:Name="MaskPatternMirrorV"><Canvas OpacityMask="{StaticResource PatternMirrorV}"><Ellipse Fill="Red" Width="60" Height="50" /><Rectangle Fill="Blue" Width="50" Height="36" Canvas.Left="30" Canvas.Top="16" /></Canvas></Grid>
+        <Grid x:Name="MaskPatternMirror"><Canvas OpacityMask="{StaticResource PatternMirror}"><Ellipse Fill="Red" Width="60" Height="50" /><Rectangle Fill="Blue" Width="50" Height="36" Canvas.Left="30" Canvas.Top="16" /></Canvas></Grid>
+
+        <!-- Effects -->
+        <Grid x:Name="Shadow"><Rectangle Fill="Orange" Margin="20,14"><Rectangle.Effect><DropShadowEffect BlurRadius="8" ShadowDepth="6" Direction="315" Color="#FF2040FF" Opacity="0.8" /></Rectangle.Effect></Rectangle></Grid>
+        <Grid x:Name="ShadowText"><TextBlock Text="Rgy" Foreground="White" Opacity="0.9"><TextBlock.Effect><DropShadowEffect BlurRadius="3" ShadowDepth="4" Color="Red" /></TextBlock.Effect></TextBlock></Grid>
+        <Grid x:Name="BlurSmall"><Ellipse Fill="Lime" Margin="20,14"><Ellipse.Effect><BlurEffect Radius="3" /></Ellipse.Effect></Ellipse></Grid>
+        <Grid x:Name="BlurLarge"><Ellipse Fill="Lime" Margin="20,14"><Ellipse.Effect><BlurEffect Radius="17" /></Ellipse.Effect></Ellipse></Grid>
+
+        <!-- Clipping with the stencil buffer -->
+        <Grid x:Name="Clip"><Grid Width="50" Height="40" ClipToBounds="True" RenderTransformOrigin="0.5,0.5"><Grid.RenderTransform><RotateTransform Angle="30" /></Grid.RenderTransform><Rectangle Fill="{StaticResource Linear}" Margin="-20" /></Grid></Grid>
+        <Grid x:Name="ClipNested"><Grid Width="60" Height="44" ClipToBounds="True" RenderTransformOrigin="0.5,0.5"><Grid.RenderTransform><RotateTransform Angle="30" /></Grid.RenderTransform><Rectangle Fill="Red" Margin="-20" /><Grid Width="50" Height="50" ClipToBounds="True" RenderTransformOrigin="0.5,0.5"><Grid.RenderTransform><RotateTransform Angle="-40" /></Grid.RenderTransform><Rectangle Fill="Blue" Margin="-20" /></Grid><Rectangle Fill="Lime" Width="10" Height="80" Margin="-20" /></Grid></Grid>
+        <Grid x:Name="ClipGroup"><Grid Width="50" Height="40" Opacity="0.6" ClipToBounds="True" RenderTransformOrigin="0.5,0.5"><Grid.RenderTransform><RotateTransform Angle="30" /></Grid.RenderTransform><Rectangle Fill="Red" Margin="-20" /><TextBlock Text="Rgy" Foreground="White" /></Grid></Grid>
+        <Grid x:Name="ClipGeometry"><Rectangle Fill="{StaticResource Pattern}"><Rectangle.Clip><EllipseGeometry Center="40,24" RadiusX="30" RadiusY="20" /></Rectangle.Clip></Rectangle></Grid>
+
+        <!-- Blend modes over an opaque background -->
+        <Grid x:Name="BlendMultiply"><Rectangle Fill="{StaticResource Linear}" /><Rectangle Fill="#C0F0A060" Margin="20,14" noesis:Element.BlendingMode="Multiply" /></Grid>
+        <Grid x:Name="BlendScreen"><Rectangle Fill="{StaticResource Linear}" /><Rectangle Fill="#C0F0A060" Margin="20,14" noesis:Element.BlendingMode="Screen" /></Grid>
+        <Grid x:Name="BlendAdditive"><Rectangle Fill="{StaticResource Linear}" /><Rectangle Fill="#C0604020" Margin="20,14" noesis:Element.BlendingMode="Additive" /></Grid>
+
+        <!-- Lines, and a rectangle turned into the depth of the screen -->
+        <Grid x:Name="Lines"><Path Stroke="White" StrokeThickness="1" Data="M4,60 L92,4 M4,30 L92,34 M50,4 L54,60" /><Path Stroke="Orange" StrokeThickness="5" StrokeDashArray="2,1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeDashCap="Round" Data="M10,50 C30,-20 60,100 86,12" /></Grid>
+        <Grid x:Name="Perspective"><Border Background="{StaticResource Pattern}" Margin="10"><noesis:Element.Transform3D><noesis:CompositeTransform3D RotationY="50" RotationX="10" CenterX="38" CenterY="22" /></noesis:Element.Transform3D><TextBlock Text="3D" FontSize="30" Foreground="White" /></Border></Grid>
+
+        <!-- RenderingRunner fills this one -->
+        <Grid x:Name="ManyShapes" Width="960"><Canvas x:Name="ManyShapesCanvas" /></Grid>
+    </WrapPanel>
+</Grid>

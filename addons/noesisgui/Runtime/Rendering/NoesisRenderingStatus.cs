@@ -4,8 +4,10 @@ namespace NoesisGodot;
 public enum NoesisRenderBackendKind
 {
     None = 0,
+
+    /// <summary>Draws with Godot's own graphics device: Vulkan, Direct3D 12 or Metal.</summary>
+    Native,
     SharedOpenGl,
-    VulkanOpenGlInterop,
     WindowsOpenGlReadback,
     LinuxEglReadback,
 }
@@ -48,11 +50,12 @@ public sealed class NoesisRenderingStatus
         Detail = detail ?? "";
     }
 
-    internal static NoesisRenderingStatus Ready(NoesisRenderBackendKind backend, string detail)
+    /// <param name="driver">Godot's name of the graphics API that the native backend uses, such as "vulkan".</param>
+    internal static NoesisRenderingStatus Ready(NoesisRenderBackendKind backend, string detail, string driver = "")
     {
-        NoesisRenderTransferMode transferMode = backend is NoesisRenderBackendKind.SharedOpenGl or NoesisRenderBackendKind.VulkanOpenGlInterop ? NoesisRenderTransferMode.ZeroCopy : NoesisRenderTransferMode.CpuReadback;
+        NoesisRenderTransferMode transferMode = IsZeroCopyBackend(backend) ? NoesisRenderTransferMode.ZeroCopy : NoesisRenderTransferMode.CpuReadback;
 
-        return new NoesisRenderingStatus(true, backend, transferMode, GetBackendName(backend), detail);
+        return new NoesisRenderingStatus(true, backend, transferMode, GetBackendName(backend, driver), detail);
     }
 
     internal static NoesisRenderingStatus Unavailable(string detail) =>
@@ -70,12 +73,22 @@ public sealed class NoesisRenderingStatus
         return string.IsNullOrWhiteSpace(Detail) ? summary : $"{summary}. {Detail}";
     }
 
-    internal static string GetBackendName(NoesisRenderBackendKind backend) => backend switch
+    internal static bool IsZeroCopyBackend(NoesisRenderBackendKind backend) => backend is NoesisRenderBackendKind.Native or NoesisRenderBackendKind.SharedOpenGl;
+
+    internal static string GetBackendName(NoesisRenderBackendKind backend, string driver = "") => backend switch
     {
+        NoesisRenderBackendKind.Native => $"Native {GetDriverName(driver)}",
         NoesisRenderBackendKind.SharedOpenGl => "Shared OpenGL",
-        NoesisRenderBackendKind.VulkanOpenGlInterop => "Vulkan/OpenGL interop",
         NoesisRenderBackendKind.WindowsOpenGlReadback => "Windows offscreen OpenGL",
         NoesisRenderBackendKind.LinuxEglReadback => "Linux EGL offscreen",
         _ => "Unavailable",
+    };
+
+    private static string GetDriverName(string driver) => driver switch
+    {
+        "vulkan" => "Vulkan",
+        "d3d12" => "Direct3D 12",
+        "metal" => "Metal",
+        _ => "RenderingDevice",
     };
 }

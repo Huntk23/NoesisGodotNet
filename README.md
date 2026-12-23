@@ -7,8 +7,11 @@ to ordinary C# view models, and use it as screen-space or world-space Godot UI.
 > [endorsed by Noesis Technologies in its developer/community forum](https://www.noesisengine.com/forums/viewtopic.php?p=545#p545).
 > It is not developed by or affiliated with Noesis Technologies.
 
+![NoesisGUI in Godot: a menu, themed controls and a 3D panel](.github/preview.gif)
+
 The plugin supports MVVM binding and commands, styled controls, mouse, keyboard, touch and gamepad input, XAML
-hot-reload, 2D controls, and 3D panels. The repository currently targets Godot 4.7.1 and NoesisGUI 3.2.
+hot-reload, 2D controls, and 3D panels. The repository currently targets Godot 4.8 and NoesisGUI 3.2, and the addon works
+with NoesisGUI 4.0 as well.
 
 ## Requirements and platforms
 
@@ -18,20 +21,20 @@ hot-reload, 2D controls, and 3D panels. The repository currently targets Godot 4
   `net10.0` projects)
 - A [NoesisGUI license](https://www.noesisengine.com/licensing.php) for licensed use
 
-| Platform | Rendering path                                                           | Status            |
-|----------|--------------------------------------------------------------------------|-------------------|
-| Windows  | Shared OpenGL zero-copy, engine-gated Vulkan interop, or OpenGL readback | Supported         |
-| Linux    | EGL/OpenGL readback on X11 and Wayland                                   | Supported         |
-| macOS    | Compatibility backend planned                                            | Not yet supported |
+| Platform | Forward+ and Mobile renderers     | Compatibility renderer | Status              |
+|----------|-----------------------------------|------------------------|---------------------|
+| Windows  | Zero-copy, Direct3D 12 and Vulkan | Zero-copy, OpenGL      | Supported           |
+| Linux    | Zero-copy, Vulkan                 | Zero-copy, OpenGL      | Supported           |
+| macOS    | Zero-copy, Metal and Vulkan       | Not supported          | Not tested on a Mac |
 
-This repository targets `net10.0`. .NET 8 reached end of support in November 2026, so new projects should target
-`net10.0` as well. The addon is compiled into your own project, so Godot 4.7 projects that still target `net8.0` keep
-working; CI checks that the addon builds for `net8.0`. Godot 4.8 and later require `net10.0`.
+This repository targets `net10.0`, which Godot 4.8 and later require. The addon is compiled into your own project, so
+Godot 4.7 projects can use it too when they target `net10.0`; CI checks that it builds with the Godot 4.7 SDK.
 
 ## Install
 
-1. Copy `addons/noesisgui/` into your Godot .NET project.
-2. In your project file, set `TargetFramework` to `net10.0` (recommended) and add the packages and legacy RID support:
+1. Unzip a [release](https://github.com/Huntk23/NoesisGodotNet/releases) into the root of your Godot .NET project, or
+   copy `addons/noesisgui/` there.
+2. In your project file, set `TargetFramework` to `net10.0` and add the packages and legacy RID support:
 
    ```xml
    <PropertyGroup>
@@ -40,17 +43,36 @@ working; CI checks that the addon builds for `net8.0`. Godot 4.8 and later requi
    </PropertyGroup>
 
    <ItemGroup>
-     <PackageReference Include="Noesis.GUI" Version="3.2.*" />
-     <PackageReference Include="Noesis.App.Theme" Version="3.2.*" />
+     <PackageReference Include="Noesis.GUI" Version="3.2.13" />
+     <PackageReference Include="Noesis.App.Theme" Version="3.2.13" />
    </ItemGroup>
    ```
 
-3. Build once, then enable **NoesisGodotNet** under **Project Settings > Plugins**.
-4. Configure `noesis_gui/license/name` and `noesis_gui/license/key`, or use the `NOESIS_LICENSE_NAME` and
-   `NOESIS_LICENSE_KEY` environment variables.
-5. Set `noesis_gui/resources/root` to your UI folder, add a `NoesisView`, and assign its `Xaml` property.
+   For NoesisGUI 4.0, use version `4.0.1.18263` of `Noesis.GUI` and `4.0.1` of `Noesis.App.Theme`. Version `4.0.1` of
+   `Noesis.GUI` has a bug that rules out native rendering.
 
-Do not commit license keys. Environment variables or an untracked `override.cfg` are safer.
+3. Build once, then enable **NoesisGodotNet** under **Project Settings > Plugins**.
+4. Configure your license as described in [License key](#license-key).
+5. Set `noesis_gui/resources/root` to your UI folder, add a `NoesisView`, and choose its `Xaml` file.
+
+### License key
+
+Set the name and key in one of these places. Without them Noesis runs as a trial and stops drawing after 10 minutes.
+
+- The `NOESIS_LICENSE_NAME` and `NOESIS_LICENSE_KEY` environment variables. This suits build servers.
+- An `override.cfg` next to `project.godot` that is listed in `.gitignore`:
+
+  ```ini
+  [noesis_gui]
+  license/name="Your name"
+  license/key="Your key"
+  ```
+
+- `noesis_gui/license/name` and `noesis_gui/license/key` in **Project Settings**. These are saved in `project.godot`, so
+  do not use them in a public repository.
+
+When you export, the plugin copies the license into the exported game, whichever place it came from, and the export
+dialog warns if there is none.
 
 ## Quick start
 
@@ -65,7 +87,18 @@ View models can use `INotifyPropertyChanged` and `ICommand` without depending on
 run in Noesis Studio and ordinary .NET tests.
 
 The default theme is `Theme/NoesisTheme.DarkBlue.xaml`. Change `noesis_gui/theme/xaml` to another embedded theme, your
-own resource dictionary, or an empty value to disable it.
+own resource dictionary, or an empty value to disable it. Text without a `FontFamily` uses the font of the theme, PT Root
+UI, on every platform.
+
+### Sharing input with the game
+
+- Clicks, touches and wheel input on empty areas go through the view, to the controls behind it and to `_UnhandledInput`.
+  As in WPF, an element without a `Background` is empty. Set `Background="Transparent"` to catch clicks there.
+- Keys and gamepad buttons that the UI does not use reach `_UnhandledInput`, even while a XAML control has the focus. Turn
+  off `Focusable` on the node for a HUD that should never take the keyboard.
+- The UI is rendered at the size it has on screen, so it stays sharp with the `canvas_items` stretch mode.
+- A view that leaves the scene tree frees its resources and loads its XAML again when it returns. It keeps its `ViewModel`,
+  but not state that exists only in the XAML controls, such as text typed into an unbound text box.
 
 ## Features and examples
 
@@ -79,37 +112,46 @@ view models; invalid saves keep the last valid view and display the parse error.
 
 ## Assets and exports
 
-- Keep XAML, fonts, and XAML-referenced images under `noesis_gui/resources/root`.
-- The importer includes `.xaml` resources in exports automatically.
-- Add raw fonts and images to the export preset's **non-resource include filter** because Godot would otherwise ship
-  only its imported formats. For example: `*.ttf,UI/Images/*`.
-- Reference fonts by family, for example `FontFamily="./#Orbitron"`.
+- The plugin exports all XAML files, the images and fonts under `noesis_gui/resources/root`, and those that a XAML file
+  names, wherever they are. This works with every export mode of Godot. An image outside that folder that only your code
+  names needs **Keep File (exported as is)** in the Import dock.
+- Noesis needs the original files of fonts and images, so exports contain them next to the versions that Godot imported.
+  Set a file that only the UI uses to **Keep File (exported as is)** to export it just once.
+- Reference fonts by family, for example `FontFamily="./#Orbitron"`. Set `TextElement.FontFamily` on the root element to
+  change the font of a whole page.
+- Characters that a font does not have, such as Chinese ones, come from the fonts of the player's system. Ship a font
+  for every language of your game, because these fonts differ from system to system.
+- The Noesis Inspector can connect to debug builds only. Release exports do not open its network port.
 
 ## Rendering
 
-Each view asks a backend factory for the fastest supported path:
+Each view uses the first of these paths that works:
 
-1. Windows shared OpenGL when Godot Compatibility has a current, single-threaded GL context.
-2. Windows Vulkan/OpenGL external-memory interop when Godot exposes the required device extension.
-3. A platform readback backend: WGL on Windows or EGL on Linux.
+1. **Native**, with the Forward+ and Mobile renderers. Noesis draws with Godot's own graphics device, straight into a
+   texture that Godot shows in the same frame. Nothing is copied. It is the same code for Vulkan, Direct3D 12 and Metal.
+2. **Shared OpenGL**, with the Compatibility renderer on Windows and Linux. Noesis draws straight into a texture of
+   Godot's OpenGL context, so nothing is copied here either.
+3. **OpenGL readback**, everywhere else on Windows and Linux, also in headless mode. Noesis draws in an OpenGL context of
+   its own, and each new frame is copied through the CPU.
 
-The Vulkan path remains inactive on stock Godot until the engine exposes the required external-memory capability; see
-[godot-proposals #15210](https://github.com/godotengine/godot-proposals/issues/15210). All zero-copy paths are
-controlled by `noesis_gui/rendering/zero_copy` and fall back automatically.
+The first two need Godot's default thread model, where rendering runs on the main thread. To rule them out while you
+look for a problem, turn off `noesis_gui/rendering/zero_copy`. That has no effect on macOS, which has only the first path.
 
-The selected backend is logged once per view and is available to game diagnostics:
+The selected path is logged once per view and is available to game diagnostics:
 
 ```csharp
 GD.Print(view.RenderingStatus);
 bool zeroCopy = view.RenderingStatus.IsZeroCopy;
 ```
 
-Readback uses a private GL context and uploads an `ImageTexture`, keeping Godot render state isolated. It works under
-both Forward+/Mobile and Compatibility renderers, at the cost of a GPU-to-CPU copy each rendered frame.
+A frame is rendered only when the UI changed, so a HUD or menu that stands still costs next to nothing.
+
+Custom pixel shaders (`ShaderEffect` and `BrushShader`) are not supported. All other effects, brushes and blend modes of
+Noesis are.
 
 ## Run this repository
 
-Open the repository in Godot 4.7.1 .NET, build it, configure a license or evaluation mode, and run
+Open the repository in Godot 4.8 .NET, build it, configure a license or evaluation mode, and run
 `examples/HelloNoesis/Main.tscn`.
 
 Run the standalone tests with:
@@ -122,9 +164,9 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## Roadmap
 
-- macOS compatibility/readback backend and platform validation
-- Native Metal rendering after Godot's texture-import path is production-ready
-- Additional Vulkan external-memory paths as Godot exposes the required APIs
+- Testing on a real Mac
+- Custom pixel shaders
+- Input methods (IME), to type Chinese, Japanese and Korean in text boxes
 - Optional GDExtension core for non-.NET projects
 
 ## Licensing

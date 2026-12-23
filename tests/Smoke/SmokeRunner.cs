@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 
@@ -10,28 +13,28 @@ namespace NoesisGodot.Smoke;
 /// Opt-in engine smoke test for the complete NoesisView lifecycle. The process exit code makes it suitable for
 /// platform runners once Godot and the native Noesis runtime are provisioned there.
 /// </summary>
-public partial class SmokeRunner : Node
+public partial class SmokeRunner : TestScene
 {
     private static readonly Vector2I InitialSize = new(320, 180);
     private static readonly Vector2I ResizedSize = new(640, 360);
 
-    public override async void _Ready()
+    // Hot reload watches this folder. Several tests can run at the same time, so each has its own.
+    private static readonly string ResourceRoot = $"res://.godot/smoke-{OS.GetProcessId()}";
+
+    protected override string Title => "Smoke";
+
+    public override void _EnterTree()
     {
-        try
-        {
-            await RunAsync();
-            GD.Print("[NoesisGUI Smoke] PASS");
-            GetTree().Quit();
-        }
-        catch (Exception exception)
-        {
-            GD.PushError($"[NoesisGUI Smoke] FAIL: {exception}");
-            GetTree().Quit(1);
-        }
+        base._EnterTree();
+        ProjectSettings.SetSetting("noesis_gui/resources/root", ResourceRoot);
+        Directory.CreateDirectory(ProjectSettings.GlobalizePath(ResourceRoot));
     }
 
-    private async Task RunAsync()
+    protected override async Task RunAsync()
     {
+        CheckPaths();
+        await CheckEmptyViewAsync(); // first, because later views use the buffers of the ones before them
+
         var view = new NoesisView
         {
             Name = "SmokeView",
@@ -48,6 +51,7 @@ public partial class SmokeRunner : Node
         Require(view.Texture != null, "Initial frame did not produce a Godot texture.");
         RequireTextureSize(view, InitialSize, "initial render");
         RequireReadyRenderingStatus(view, "initial render");
+        RequireIntendedTransferMode(view);
         NoesisRenderBackendKind selectedBackend = view.RenderingStatus.Backend;
         NoesisRenderTransferMode selectedTransferMode = view.RenderingStatus.TransferMode;
 
@@ -69,6 +73,14 @@ public partial class SmokeRunner : Node
         RequireTextureSize(view, ResizedSize, "reload");
         RequireRenderingStatusUnchanged(view, selectedBackend, selectedTransferMode, "reload");
 
+        await CheckIdleFramesAsync(view);
+        if (DisplayServer.GetName() != "headless")
+        {
+            await CheckChangesWhileMinimizedAsync(view);
+            await CheckLowProcessorModeAsync(view);
+            await CheckTexturesFromEventHandlerAsync(view);
+        }
+
         RemoveChild(view);
         Require(view.View == null, "Removing the node did not dispose its Noesis view.");
         Require(view.Root == null, "Removing the node did not release its XAML root.");
@@ -79,14 +91,184 @@ public partial class SmokeRunner : Node
 
         view.Free();
         Require(!IsInstanceValid(view), "Godot node was not freed.");
+
+        await CheckClosingOtherViewsAsync();
+        await CheckHotReloadAsync();
     }
 
-    private async Task WaitForFrames(int count)
+    /// <summary>Noesis makes the first folder of a full path lower case.</summary>
+    private static void CheckPaths()
     {
-        for (var index = 0; index < count; index++)
+        string path = GodotResourceUtil.ToResPath("res://properties/AssemblyInfo.cs");
+        Require(path == "res://Properties/AssemblyInfo.cs", $"The path of a file in 'Properties' became {path}.");
+    }
+
+    /// <summary>A UI can be empty at first, for example a HUD.</summary>
+    private async Task CheckEmptyViewAsync()
+    {
+        NoesisView view = AddView("EmptyView");
+        view.Root.Visibility = Noesis.Visibility.Hidden;
+        await WaitForFrames(2);
+        Require(view.Texture != null, "An empty UI did not produce a texture.");
+        view.Free();
+    }
+
+    /// <summary>A static UI must not be drawn again and again, and a change must still show up.</summary>
+    private async Task CheckIdleFramesAsync(NoesisView view)
+    {
+        view.AlwaysRender = true;
+        await WaitForFrames(10); // let animations that start with the view finish
+
+        long drawnFrames = view.Host.DrawnFrames;
+        await WaitForFrames(10);
+        Require(view.Host.DrawnFrames == drawnFrames, $"A static view was drawn {view.Host.DrawnFrames - drawnFrames} times in 10 frames.");
+
+        view.Root.Opacity = 0.5f;
+        await WaitForFrames(2);
+        Require(view.Host.DrawnFrames > drawnFrames, "Changing the UI did not draw a new frame.");
+
+        drawnFrames = view.Host.DrawnFrames;
+        view.RequestRedraw();
+        await WaitForFrames(2);
+        Require(view.Host.DrawnFrames == drawnFrames + 1, "RequestRedraw() did not draw exactly one new frame.");
+    }
+
+    /// <summary>Godot draws nothing while its window is minimized. What changed in the meantime must show up afterwards.</summary>
+    private async Task CheckChangesWhileMinimizedAsync(NoesisView view)
+    {
+        view.AlwaysRender = false;
+        RenderingServer.RenderLoopEnabled = false;
+        foreach (float opacity in new[] { 0.75f, 1f })
         {
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            view.Root.Opacity = opacity;
+            view.RequestRedraw();
+            await WaitForFrames(2);
         }
+
+        RenderingServer.RenderLoopEnabled = true;
+        Require(await WaitForDrawnFrames(3), "Godot did not draw again.");
+        float alpha = view.Texture.GetImage().GetPixel(20, 20).A;
+        Require(Mathf.IsEqualApprox(alpha, 1f), $"A change in a minimized window was lost: the opacity is {alpha} instead of 1.");
+    }
+
+    /// <summary>In this mode Godot redraws the screen only after a change that it knows of, and it does not see what is drawn into a texture.</summary>
+    private async Task CheckLowProcessorModeAsync(NoesisView view)
+    {
+        OS.LowProcessorUsageMode = true;
+        await WaitForFrames(20);
+        view.Root.Opacity = 0.5f;
+        view.RequestRedraw();
+        Require(await WaitForDrawnFrames(1), "In low processor mode, a change of the UI did not reach the screen.");
+        OS.LowProcessorUsageMode = false;
+    }
+
+    /// <summary>
+    /// Event handlers of the UI can create textures and viewports for the game, for example to show a character in a menu. Some run in the
+    /// middle of the update.
+    /// </summary>
+    private async Task CheckTexturesFromEventHandlerAsync(NoesisView view)
+    {
+        ImageTexture picture = null;
+        SubViewport viewport = null;
+        view.View.Rendering += CreateTextures;
+        view.RequestRedraw();
+        await WaitForFrames(1);
+        Require(await WaitForDrawnFrames(3), "Godot did not draw the viewport.");
+
+        Require(picture != null, "The event handler did not run.");
+        Color color = picture.GetImage().GetPixel(8, 8);
+        Require(color == Colors.Red, $"A texture from an event handler has the color {color} instead of red.");
+        color = viewport.GetTexture().GetImage().GetPixel(8, 8);
+        Require(color == Colors.Blue, $"A viewport from an event handler has the color {color} instead of blue.");
+        viewport.Free();
+
+        void CreateTextures(object sender, Noesis.EventArgs e)
+        {
+            view.View.Rendering -= CreateTextures;
+            var image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
+            image.Fill(Colors.Red);
+            picture = ImageTexture.CreateFromImage(image);
+            viewport = new SubViewport { Size = new Vector2I(16, 16), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+            viewport.AddChild(new ColorRect { Size = new Vector2(16, 16), Color = Colors.Blue });
+            AddChild(viewport);
+        }
+    }
+
+    /// <summary>Closing a view must not touch the GPU resources of the views that stay open.</summary>
+    private async Task CheckClosingOtherViewsAsync()
+    {
+        NoesisView kept = AddView("KeptView");
+        await WaitForFrames(3);
+        byte[] expected = kept.Texture.GetImage().GetData();
+        Require(expected.AsSpan().ContainsAnyExcept((byte) 0), "The view that stays open is blank.");
+
+        for (var round = 1; round <= 5; round++)
+        {
+            NoesisView closed = AddView($"ClosedView{round}");
+            await WaitForFrames(2);
+            closed.Free();
+            // Noesis releases its native objects after .NET collected the managed ones that own them.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+
+            kept.RequestRedraw();
+            await WaitForFrames(2);
+            Require(kept.Texture.GetImage().GetData().AsSpan().SequenceEqual(expected), $"Closing view {round} changed what another view shows.");
+        }
+
+        kept.Free();
+    }
+
+    /// <summary>A saved file must show up in every view that uses it, whatever the XAML of the view calls the file.</summary>
+    private async Task CheckHotReloadAsync()
+    {
+        const string namespaces = "xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'";
+        string folder = ProjectSettings.GlobalizePath(ResourceRoot);
+        var views = new Dictionary<string, NoesisView>();
+        SaveStyle(100);
+        foreach (string source in new[] { "Style.xaml", "/Style.xaml", $"{ResourceRoot}/Style.xaml", "/Game;component/Style.xaml" })
+        {
+            string page = $"Page{views.Count}.xaml";
+            File.WriteAllText($"{folder}/{page}",
+                $"<Grid {namespaces} Background='Red'><Grid.Resources><ResourceDictionary Source='{source}' /></Grid.Resources><Border x:Name='Box' Style='{{StaticResource Box}}' /></Grid>");
+            views[source] = new NoesisView { Xaml = page };
+            AddChild(views[source]);
+        }
+
+        await RequireWidthAsync(100);
+        SaveStyle(200);
+        await RequireWidthAsync(200);
+        foreach (NoesisView view in views.Values)
+        {
+            view.Free();
+        }
+
+        Directory.Delete(folder, true);
+
+        void SaveStyle(int width) =>
+            File.WriteAllText($"{folder}/Style.xaml", $"<ResourceDictionary {namespaces}><Style x:Key='Box' TargetType='Border'><Setter Property='Width' Value='{width}' /></Style></ResourceDictionary>");
+
+        async Task RequireWidthAsync(float width)
+        {
+            for (var tries = 0; tries < 50 && views.Values.Any(view => GetWidth(view) != width); tries++)
+            {
+                await ToSignal(GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
+            }
+
+            foreach ((string source, NoesisView view) in views)
+            {
+                Require(GetWidth(view) == width, $"The view with the style '{source}' has the width {GetWidth(view)} instead of {width}.");
+            }
+        }
+
+        static float? GetWidth(NoesisView view) => (view.Root?.FindName("Box") as Noesis.Border)?.ActualWidth;
+    }
+
+    private NoesisView AddView(string name)
+    {
+        var view = new NoesisView { Name = name, Xaml = "res://tests/Smoke/UI/Smoke.xaml", Size = InitialSize };
+        AddChild(view);
+        return view;
     }
 
     private static void RequireTextureSize(NoesisView view, Vector2I expected, string operation)
@@ -106,18 +288,18 @@ public partial class SmokeRunner : Node
         Require(!string.IsNullOrWhiteSpace(status.ToString()), $"{operation} produced an empty rendering summary.");
     }
 
+    /// <summary>A view that uses the fallback without need still looks right, so nobody would notice.</summary>
+    private static void RequireIntendedTransferMode(NoesisView view)
+    {
+        bool canShare = RenderingServer.GetRenderingDevice() != null || RenderingServer.GetCurrentRenderingDriverName() == "opengl3";
+        NoesisRenderTransferMode intended = ZeroCopy && canShare ? NoesisRenderTransferMode.ZeroCopy : NoesisRenderTransferMode.CpuReadback;
+        Require(view.RenderingStatus.TransferMode == intended, $"The view should use {intended}: {view.RenderingStatus}");
+    }
+
     private static void RequireRenderingStatusUnchanged(NoesisView view, NoesisRenderBackendKind expectedBackend, NoesisRenderTransferMode expectedTransferMode, string operation)
     {
         RequireReadyRenderingStatus(view, operation);
         Require(view.RenderingStatus.Backend == expectedBackend, $"{operation} changed the selected render backend.");
         Require(view.RenderingStatus.TransferMode == expectedTransferMode, $"{operation} changed the render transfer mode.");
-    }
-
-    private static void Require(bool condition, string message)
-    {
-        if (!condition)
-        {
-            throw new InvalidOperationException(message);
-        }
     }
 }

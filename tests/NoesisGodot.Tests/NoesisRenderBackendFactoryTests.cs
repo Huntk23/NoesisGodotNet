@@ -8,17 +8,17 @@ public sealed class NoesisRenderBackendFactoryTests
     {
         {
             (int) NoesisHostPlatform.Windows, true, true, false,
-            [NoesisRenderBackendKind.SharedOpenGl, NoesisRenderBackendKind.WindowsOpenGlReadback]
+            [NoesisRenderBackendKind.Native, NoesisRenderBackendKind.WindowsOpenGlReadback]
         },
         {
             (int) NoesisHostPlatform.Windows, true, false, true,
-            [NoesisRenderBackendKind.VulkanOpenGlInterop, NoesisRenderBackendKind.WindowsOpenGlReadback]
+            [NoesisRenderBackendKind.SharedOpenGl, NoesisRenderBackendKind.WindowsOpenGlReadback]
         },
         {
             (int) NoesisHostPlatform.Windows, true, true, true,
             [
+                NoesisRenderBackendKind.Native,
                 NoesisRenderBackendKind.SharedOpenGl,
-                NoesisRenderBackendKind.VulkanOpenGlInterop,
                 NoesisRenderBackendKind.WindowsOpenGlReadback,
             ]
         },
@@ -31,15 +31,40 @@ public sealed class NoesisRenderBackendFactoryTests
             [NoesisRenderBackendKind.WindowsOpenGlReadback]
         },
         {
-            (int) NoesisHostPlatform.Linux, true, true, true,
+            (int) NoesisHostPlatform.Linux, true, true, false,
+            [NoesisRenderBackendKind.Native, NoesisRenderBackendKind.LinuxEglReadback]
+        },
+        {
+            (int) NoesisHostPlatform.Linux, true, false, true,
+            [NoesisRenderBackendKind.SharedOpenGl, NoesisRenderBackendKind.LinuxEglReadback]
+        },
+        {
+            (int) NoesisHostPlatform.Linux, true, false, false,
             [NoesisRenderBackendKind.LinuxEglReadback]
         },
         {
-            (int) NoesisHostPlatform.MacOs, true, true, true,
+            (int) NoesisHostPlatform.Linux, false, true, true,
+            [NoesisRenderBackendKind.LinuxEglReadback]
+        },
+        {
+            (int) NoesisHostPlatform.MacOs, true, true, false,
+            [NoesisRenderBackendKind.Native]
+        },
+        {
+            // There is nothing to fall back to, so the setting cannot be followed.
+            (int) NoesisHostPlatform.MacOs, false, true, false,
+            [NoesisRenderBackendKind.Native]
+        },
+        {
+            (int) NoesisHostPlatform.MacOs, true, false, true,
             []
         },
         {
-            (int) NoesisHostPlatform.Unsupported, true, true, true,
+            (int) NoesisHostPlatform.Unsupported, true, true, false,
+            [NoesisRenderBackendKind.Native]
+        },
+        {
+            (int) NoesisHostPlatform.Unsupported, true, false, false,
             []
         },
     };
@@ -47,10 +72,10 @@ public sealed class NoesisRenderBackendFactoryTests
     [Theory]
     [MemberData(nameof(CandidateCases))]
     public void GetCandidateOrder_ReturnsDeterministicFallbackOrder(int platformValue, bool zeroCopyEnabled,
-        bool sharedOpenGlSupported, bool vulkanInteropSupported, NoesisRenderBackendKind[] expected)
+        bool nativeSupported, bool sharedOpenGlSupported, NoesisRenderBackendKind[] expected)
     {
         IReadOnlyList<NoesisRenderBackendKind> actual = NoesisRenderBackendFactory.GetCandidateOrder(
-            (NoesisHostPlatform) platformValue, zeroCopyEnabled, sharedOpenGlSupported, vulkanInteropSupported);
+            (NoesisHostPlatform) platformValue, zeroCopyEnabled, nativeSupported, sharedOpenGlSupported);
 
         Assert.Equal(expected, actual);
     }

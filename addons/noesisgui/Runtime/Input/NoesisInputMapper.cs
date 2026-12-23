@@ -3,42 +3,29 @@ using Godot;
 namespace NoesisGodot;
 
 /// <summary>
-/// Translates Godot input events into Noesis view input. Positions from _GuiInput are already in Control-local coordinates, which match
-/// the Noesis view surface 1:1 (NoesisView keeps view size == control size).
+/// Translates Godot pointer events into Noesis view input. Positions from _GuiInput are in Control-local units; a Noesis view expects
+/// pixels of its surface, so they are multiplied by the scale the view is rendered at. Keys and gamepads go through NoesisKeyRouter.
 /// </summary>
 public static class NoesisInputMapper
 {
     /// <returns>true if the event was forwarded (caller should AcceptEvent()).</returns>
-    public static bool Forward(Noesis.View view, InputEvent e, Control source)
+    public static bool Forward(Noesis.View view, InputEvent e, float scale = 1f)
     {
         switch (e)
         {
             case InputEventMouseMotion motion:
             {
-                var p = motion.Position;
-                view.MouseMove((int) p.X, (int) p.Y);
+                Vector2I p = ToSurface(motion.Position, scale);
+                view.MouseMove(p.X, p.Y);
                 return true;
             }
 
             case InputEventMouseButton button:
             {
-                var p = button.Position;
-                int x = (int) p.X, y = (int) p.Y;
-
-                switch (button.ButtonIndex)
+                Vector2I p = ToSurface(button.Position, scale);
+                if (ForwardWheel(view, button, p))
                 {
-                    case MouseButton.WheelUp:
-                        if (button.Pressed) view.Scroll(x, y, WheelDelta(button));
-                        return true;
-                    case MouseButton.WheelDown:
-                        if (button.Pressed) view.Scroll(x, y, -WheelDelta(button));
-                        return true;
-                    case MouseButton.WheelLeft:
-                        if (button.Pressed) view.HScroll(x, y, -120);
-                        return true;
-                    case MouseButton.WheelRight:
-                        if (button.Pressed) view.HScroll(x, y, 120);
-                        return true;
+                    return true;
                 }
 
                 Noesis.MouseButton nsButton = button.ButtonIndex switch
@@ -55,61 +42,31 @@ public static class NoesisInputMapper
                 {
                     if (button.DoubleClick)
                     {
-                        view.MouseDoubleClick(x, y, nsButton);
+                        view.MouseDoubleClick(p.X, p.Y, nsButton);
                     }
                     else
                     {
-                        view.MouseButtonDown(x, y, nsButton);
+                        view.MouseButtonDown(p.X, p.Y, nsButton);
                     }
                 }
                 else
                 {
-                    view.MouseButtonUp(x, y, nsButton);
+                    view.MouseButtonUp(p.X, p.Y, nsButton);
                 }
 
                 return true;
             }
 
-            case InputEventKey key:
-            {
-                Noesis.Key nsKey = MapKey(key.Keycode);
-
-                if (key.Pressed)
-                {
-                    bool handled = false;
-                    if (nsKey != Noesis.Key.None)
-                    {
-                        handled |= view.KeyDown(nsKey);
-                    }
-
-                    // Text input (TextBox etc.)
-                    if (key.Unicode != 0)
-                    {
-                        handled |= view.Char((uint) key.Unicode);
-                    }
-
-                    return handled || nsKey != Noesis.Key.None;
-                }
-
-                if (nsKey != Noesis.Key.None)
-                {
-                    view.KeyUp(nsKey);
-                    return true;
-                }
-
-                break;
-            }
-
             case InputEventScreenTouch touch:
             {
-                var p = touch.Position;
+                Vector2I p = ToSurface(touch.Position, scale);
                 if (touch.Pressed)
                 {
-                    view.TouchDown((int) p.X, (int) p.Y, (ulong) touch.Index);
+                    view.TouchDown(p.X, p.Y, (ulong) touch.Index);
                 }
                 else
                 {
-                    view.TouchUp((int) p.X, (int) p.Y, (ulong) touch.Index);
+                    view.TouchUp(p.X, p.Y, (ulong) touch.Index);
                 }
 
                 return true;
@@ -117,14 +74,42 @@ public static class NoesisInputMapper
 
             case InputEventScreenDrag drag:
             {
-                var p = drag.Position;
-                view.TouchMove((int) p.X, (int) p.Y, (ulong) drag.Index);
+                Vector2I p = ToSurface(drag.Position, scale);
+                view.TouchMove(p.X, p.Y, (ulong) drag.Index);
                 return true;
             }
         }
 
         return false;
     }
+
+    /// <summary>Forwards wheel buttons as standard 120-unit notches. Returns false for other mouse buttons.</summary>
+    internal static bool ForwardWheel(Noesis.View view, InputEventMouseButton button, Vector2I position)
+    {
+        int delta = WheelDelta(button);
+        switch (button.ButtonIndex)
+        {
+            case MouseButton.WheelUp:
+                if (button.Pressed) view.MouseWheel(position.X, position.Y, delta);
+                return true;
+            case MouseButton.WheelDown:
+                if (button.Pressed) view.MouseWheel(position.X, position.Y, -delta);
+                return true;
+            case MouseButton.WheelLeft:
+                if (button.Pressed) view.MouseHWheel(position.X, position.Y, -delta);
+                return true;
+            case MouseButton.WheelRight:
+                if (button.Pressed) view.MouseHWheel(position.X, position.Y, delta);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Moves the pointer off the view, so nothing stays highlighted after the mouse left.</summary>
+    internal static void MouseLeave(Noesis.View view) => view.MouseMove(-100000, -100000);
+
+    internal static Vector2I ToSurface(Vector2 position, float scale) => (Vector2I) (position * scale).Floor();
 
     /// <summary>Standard 120-unit wheel notch, scaled by a precision-scroll factor.</summary>
     private static int WheelDelta(InputEventMouseButton b)

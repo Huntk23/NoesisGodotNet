@@ -11,6 +11,7 @@ namespace NoesisGodot;
 public partial class NoesisGuiEditorPlugin : EditorPlugin
 {
     private XamlImportPlugin _xamlImporter;
+    private NoesisExportPlugin _exportPlugin;
 
     public override void _EnterTree()
     {
@@ -22,11 +23,13 @@ public partial class NoesisGuiEditorPlugin : EditorPlugin
         EnsureSetting("noesis_gui/theme/xaml", "Theme/NoesisTheme.DarkBlue.xaml");
         // Path to NoesisStudio.exe; empty = use the OS file association for .xaml.
         EnsureSetting("noesis_gui/editor/studio_path", "");
-        // Zero-copy rendering under the Compatibility (GL) renderer; falls back to CPU readback automatically when unsupported (Forward+, threaded GL).
+        // Draw straight into the textures that Godot shows. Off: copy each frame through the CPU, to find out if a problem comes from this.
         EnsureSetting("noesis_gui/rendering/zero_copy", true);
 
         _xamlImporter = new XamlImportPlugin();
         AddImportPlugin(_xamlImporter);
+        _exportPlugin = new NoesisExportPlugin();
+        AddExportPlugin(_exportPlugin);
 
         AddToolMenuItem(StudioMenuLabel, Callable.From(OpenSelectedXamlInStudio));
     }
@@ -38,6 +41,12 @@ public partial class NoesisGuiEditorPlugin : EditorPlugin
         {
             RemoveImportPlugin(_xamlImporter);
             _xamlImporter = null;
+        }
+
+        if (_exportPlugin != null)
+        {
+            RemoveExportPlugin(_exportPlugin);
+            _exportPlugin = null;
         }
     }
 

@@ -29,8 +29,7 @@ public static class NoesisHotReload
         }
 
         _provider = provider;
-        string rootRes = NoesisServer.GetSetting("noesis_gui/resources/root", "res://UI");
-        _rootGlobal = Path.GetFullPath(ProjectSettings.GlobalizePath(rootRes));
+        _rootGlobal = Path.GetFullPath(ProjectSettings.GlobalizePath(GodotResourceUtil.ResourceRoot));
 
         if (!Directory.Exists(_rootGlobal))
         {
@@ -92,7 +91,8 @@ public static class NoesisHotReload
         var batch = new HashSet<string>(StringComparer.Ordinal);
         while (Changed.TryDequeue(out string path))
         {
-            string rel = ToRelative(path);
+            // Some editors first save under another name and then swap the files.
+            string rel = path.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase) && File.Exists(path) ? ToRelative(path) : null;
             if (rel != null)
             {
                 batch.Add(rel);
@@ -147,11 +147,10 @@ public static class NoesisHotReload
                 GD.Print($"[NoesisGUI] Hot-reloading '{rel}'");
             }
 
-            // Refresh anything Noesis has cached from this URI
-            // (resource dictionaries, control templates, UserControls).
+            // Refresh anything Noesis has cached from this file (resource dictionaries, control templates, UserControls).
             try
             {
-                _provider?.RaiseXamlChanged(new Uri(rel, UriKind.RelativeOrAbsolute));
+                _provider?.RaiseFileChanged(GodotResourceUtil.ToResPath(rel));
             }
             catch (Exception e)
             {

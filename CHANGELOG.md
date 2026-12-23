@@ -1,31 +1,112 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-beta.1
 
-- Retargeted the plugin project and unit tests from `net8.0` (end of support
-  November 2026) to `net10.0`, still on Godot 4.7
-- CI now builds and tests with the .NET 10 SDK and adds a `net8.0` compile
-  check so Godot 4.7 projects that still target `net8.0` can use the addon
-- README now lists the .NET 10 SDK and a .NET 10-capable IDE as requirements
+The first beta of 1.0. It includes the changes of 0.11.0, which was never
+released on its own.
 
-## 0.11.0 - Backend capabilities
+### Upgrading from 0.10
 
-- Extracted backend probing, selection, initialization, and fallback from
-  `NoesisViewHost` into a dedicated backend factory
-- Added deterministic selection tests for Windows, Linux, macOS, zero-copy,
-  and readback combinations
-- Added public per-view `RenderingStatus` diagnostics to `NoesisView` and
-  `NoesisView3D`
-- Consolidated backend startup reporting into one selected-backend message per
-  view, including fallback reasons
-- Extended unit and engine-smoke coverage for backend status, transfer mode,
-  resize, reload, and disposal behavior
-- CI now builds and tests on macOS Apple Silicon and Intel in addition to
-  Windows and Linux
-- Release archives now extract directly to `addons/noesisgui`, include the
-  README, changelog, and license, and are checked against the source manifest
-- Reworked the README around installation, supported platforms, examples, and
-  rendering behavior
+- The addon requires .NET 10, and the project itself uses Godot 4.8. A Godot 4.7
+  project can use the addon after you set its `TargetFramework` to `net10.0`
+- The release archive puts everything in `addons/noesisgui/`, including the
+  README, changelog, and license
+- Clicks on empty areas of a view now reach the game. Give an element
+  `Background="Transparent"` to catch them, as in WPF
+- The mouse wheel scrolls three lines per notch, the Windows default. It
+  scrolled almost five times as far before
+- Text without a `FontFamily` uses PT Root UI, the font of the Noesis theme. It
+  was Arial on Windows and a system font on Linux. Set `TextElement.FontFamily`
+  on the root element to choose another one
+- `NoesisInputMapper.Forward` handles pointer events only and takes a scale
+  instead of a source control. `OffscreenGLBackend` is no longer public
+
+### Rendering
+
+- With the Forward+ and Mobile renderers, Noesis now draws with Godot's own
+  graphics device, straight into the texture that Godot shows: Vulkan on Windows
+  and Linux, Direct3D 12 on Windows, and Metal on macOS, which nobody has tested
+  on a real Mac yet. Before, every new frame was copied through the CPU.
+  OpenGL is still there for the Compatibility renderer and as the fallback
+- This replaces the Vulkan/OpenGL interop, which waited for a change in Godot
+- The edges of shapes are smooth
+- A view fades out with `Modulate`. It glowed instead
+- Half transparent colors look like in Godot's own controls and materials. They
+  were too dark on 3D panels and in viewports with HDR 2D
+- Fog and reflections no longer show where a 3D panel is empty
+- Fixed crashes and corrupted pictures in other views when one view closes
+- Fixed the Compatibility renderer on Linux with X11. With X11 and with Wayland,
+  it now draws without a copy through the CPU, as on Windows
+- With the Compatibility renderer, textures and viewports that an event handler
+  of the UI creates for the game no longer show a wrong picture
+- The OpenGL fallback on Linux works without an X server
+- A frame is drawn only when the UI changed, so an idle view costs next to
+  nothing. `RequestRedraw()` still forces a frame
+- Added `RenderingStatus` to `NoesisView` and `NoesisView3D`. It names the
+  render path of a view and says why that path was chosen; the same text is
+  logged once per view
+- Exceptions in event handlers, converters and bindings show up in the log.
+  They used to disappear
+- A UI can close or replace its own view, for example when an animation ends
+- Chinese, Japanese and Korean characters come from the fonts of the system when
+  the font of the text does not have them. macOS has its own list of fonts; the
+  old one named only fonts that a Mac does not have
+
+### Input and layout
+
+- The UI is rendered at its size on screen, so it stays sharp and receives
+  clicks in the right place with the `canvas_items` stretch mode
+- Keys and gamepad buttons that the UI does not use reach the game
+- The D-pad and left stick no longer move the focus twice
+- Hover effects end when the mouse leaves the view
+- A button in the middle of a new view no longer looks hovered before the mouse
+  has moved. This happened when the view got its size after it was added, for
+  example from a container
+- Keys and mouse buttons no longer stay pressed in the UI when the window loses
+  the focus, the game is paused, or the view is hidden while they are down.
+  Before, the UI took every key for Alt plus that key after an Alt+Tab
+- Added `Focusable`, for views that should never take the keyboard
+- Copy, cut and paste work in text boxes on Linux
+- Web and mail links in the UI open in the browser and the mail program
+- A view that is moved in the scene tree, or removed and added again, loads its
+  XAML again instead of staying blank
+- `Material` set in the scene is no longer replaced
+
+### XAML files
+
+- Full paths such as `res://UI/Main.xaml` work in exported games and on Linux.
+  XAML, images and fonts were not found there when the first folder had a
+  capital letter
+- The first folder of a full path can have any name. A space, as in
+  `res://Game UI/Main.xaml`, was an error
+- Paths as WPF writes them, such as `/MyGame;component/Images/logo.png`, lead to
+  the UI folder
+- `Xaml` has a file dialog in the inspector
+- Hot reload updates styles and other dictionaries in every view that uses them,
+  whatever kind of path the XAML has for them
+- A missing XAML file is logged with the name of the node that needs it
+
+### Exports
+
+- The Noesis license is copied into exported games, and the export dialog warns
+  when there is none. Environment variables and `override.cfg` used to work only
+  in the editor, so exported games ran as a trial
+- Images and fonts are exported automatically when they are in the UI folder or a
+  XAML file names them. Exported games could not find them, even with the include
+  filter that the README suggested
+- The UI is also there when only selected scenes are exported
+- Release exports no longer open the network port of the Noesis Inspector
+
+### Project
+
+- NoesisGUI 4.0 works as well as 3.2. It needs the package `Noesis.GUI`
+  4.0.1.18263, because 4.0.1 has a bug
+- CI runs the addon in Godot on Linux with Vulkan, OpenGL, and headless, on
+  Windows with Direct3D 12, and on macOS with Metal. It compares a page with
+  every brush, effect, and blend mode to the picture that Noesis's own OpenGL
+  renderer draws
+- Versions with a suffix such as `-beta.1` are published as prereleases, after
+  all checks pass
 
 ## 0.10.1 - Test foundation
 
@@ -73,8 +154,8 @@
   (`GL_EXT_memory_object_win32`), Noesis renders into it, Godot samples it via
   `TextureCreateFromExtension` + `Texture2DRD` - zero copies
 - Currently inactive on stock Godot: the device lacks
-  `VK_KHR_external_memory_win32` (see docs/godot-proposal-external-memory.md);
-  automatic fallback to readback
+  `VK_KHR_external_memory_win32` (see godot-proposals #15210); automatic
+  fallback to readback
 
 ## 0.8 - Linux support
 

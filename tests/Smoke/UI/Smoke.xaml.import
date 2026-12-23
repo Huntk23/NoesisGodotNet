@@ -1,0 +1,14 @@
+[remap]
+
+importer="noesisgodot.xaml"
+type="Resource"
+uid="uid://bufbqg25qfuhv"
+path="res://.godot/imported/Smoke.xaml-ab437bc9a8d104cf8406c7da2c516854.res"
+
+[deps]
+
+source_file="res://tests/Smoke/UI/Smoke.xaml"
+dest_files=["res://.godot/imported/Smoke.xaml-ab437bc9a8d104cf8406c7da2c516854.res"]
+
+[params]
+

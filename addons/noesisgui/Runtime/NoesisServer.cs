@@ -1,4 +1,9 @@
+#if !NET10_0_OR_GREATER
+#error NoesisGodotNet needs .NET 10. Set TargetFramework to net10.0 in your project file.
+#endif
+
 using System;
+using System.Threading;
 using Godot;
 
 namespace NoesisGodot;
@@ -8,7 +13,7 @@ namespace NoesisGodot;
 /// </summary>
 public static class NoesisServer
 {
-    private static readonly object Lock = new();
+    private static readonly Lock Lock = new();
     private static bool _initialized;
     private static GodotXamlProvider _xamlProvider;
 
@@ -30,11 +35,8 @@ public static class NoesisServer
             }
 
             // License -------------------------------------------------
-            // Project Settings first, environment variables as fallback so keys can stay out of version control.
-            string licenseName = GetSetting("noesis_gui/license/name", System.Environment.GetEnvironmentVariable("NOESIS_LICENSE_NAME") ?? "");
-            string licenseKey = GetSetting("noesis_gui/license/key", System.Environment.GetEnvironmentVariable("NOESIS_LICENSE_KEY") ?? "");
-
-            if (string.IsNullOrEmpty(licenseName) || string.IsNullOrEmpty(licenseKey))
+            NoesisLicense license = NoesisLicense.Find();
+            if (!license.IsComplete)
             {
                 GD.PushWarning("[NoesisGUI] No license configured. Set 'noesis_gui/license/name' and " + "'noesis_gui/license/key' in Project Settings, or the NOESIS_LICENSE_NAME / " +
                                "NOESIS_LICENSE_KEY environment variables. Noesis will run in evaluation mode " + "or refuse to start depending on SDK build.");
@@ -61,11 +63,27 @@ public static class NoesisServer
                 }
             });
 
-            Noesis.GUI.SetLicense(licenseName, licenseKey);
+            // Exceptions in .NET code that Noesis calls (event handlers, converters, bindings) do not reach the caller. Without this they are lost.
+            Noesis.Error.SetUnhandledCallback(exception => GD.PushError($"[NoesisGUI] {exception}"));
+
+            if (!OS.IsDebugBuild())
+            {
+                // Both are development tools. The Inspector opens a network port that anyone on the player's network could connect to.
+                Noesis.GUI.DisableInspector();
+                Noesis.GUI.DisableHotReload();
+            }
+
+            Noesis.GUI.SetLicense(license.Name ?? "", license.Key ?? "");
             Noesis.GUI.Init();
 
             // Resource providers ---------------------------------------
             // All XAML/image/font URIs resolve against res:// paths, so assets live inside the Godot project and ship in the PCK.
+            // Without this, .NET rejects a full path when its first folder could not be the name of a web server, for example "res://Game UI/".
+            if (!UriParser.IsKnownScheme("res"))
+            {
+                UriParser.Register(new GenericUriParser(GenericUriParserOptions.GenericAuthority | GenericUriParserOptions.AllowEmptyAuthority), "res", -1);
+            }
+
             _xamlProvider = new GodotXamlProvider();
             Noesis.GUI.SetXamlProvider(_xamlProvider);
             Noesis.GUI.SetTextureProvider(new GodotTextureProvider());
@@ -75,18 +93,29 @@ public static class NoesisServer
             // routes it to its Godot node.
             Noesis.GUI.SetCursorCallback((view, cursor) => { NoesisHotReload.FindByView(view)?.NotifyCursor(NoesisInputMapper.MapCursor(cursor)); });
 
-            // Sensible text defaults. Fallbacks must be fonts that actually exist per platform — Arial/Segoe don't exist on Linux (glyphs
-            // would render as missing-glyph tall rectangle boxes with X's).
-            string[] fontFallbacks = OperatingSystem.IsWindows() ? ["Arial", "Segoe UI Emoji"] : ["Noto Sans", "DejaVu Sans", "Liberation Sans", "Noto Color Emoji"];
-            Noesis.GUI.SetFontFallbacks(fontFallbacks);
-            Noesis.GUI.SetFontDefaultProperties(15.0f, Noesis.FontWeight.Normal, Noesis.FontStretch.Normal, Noesis.FontStyle.Normal);
+            // Web and mail links in the UI open outside of the game. Any other kind of link could start a program, which matters when the UI shows
+            // text from other players.
+            Noesis.GUI.SetOpenUrlCallback(url =>
+            {
+                if (Uri.TryCreate(url, UriKind.Absolute, out Uri uri) && uri.Scheme is "http" or "https" or "mailto")
+                {
+                    OS.ShellOpen(uri.AbsoluteUri);
+                }
+                else
+                {
+                    GD.PushWarning($"[NoesisGUI] The link '{url}' was not opened. Only http, https and mailto links are.");
+                }
+            });
 
             // Theme: implicit styles/templates for all controls. Without one, untemplated controls render as Noesis's pink fallback.
             // Default is the official theme embedded in Noesis.GUI.Extensions; set the project setting to "" to opt out, or point it at your own
             // ResourceDictionary (res:// paths work through the providers). Read directly (not GetSetting): an explicit EMPTY value means
             // "no theme", which GetSetting would override with the fallback.
             string theme = ProjectSettings.HasSetting("noesis_gui/theme/xaml") ? (string) ProjectSettings.GetSetting("noesis_gui/theme/xaml") : "Theme/NoesisTheme.DarkBlue.xaml";
-            if (!string.IsNullOrEmpty(theme))
+            bool hasTheme = !string.IsNullOrEmpty(theme);
+            Noesis.GUI.SetFontFallbacks(GetFontFallbacks(hasTheme));
+            Noesis.GUI.SetFontDefaultProperties(15.0f, Noesis.FontWeight.Normal, Noesis.FontStretch.Normal, Noesis.FontStyle.Normal);
+            if (hasTheme)
             {
                 try
                 {
@@ -103,6 +132,21 @@ public static class NoesisServer
         }
 
         NoesisHotReload.Start(_xamlProvider);
+    }
+
+    /// <summary>
+    /// The fonts for text without a FontFamily, and for characters that its font does not have. The first one comes with the theme. The others
+    /// belong to the player's system, so every platform has its own. A character that none of them has shows as a box.
+    /// </summary>
+    private static string[] GetFontFallbacks(bool hasTheme)
+    {
+        string[] systemFonts = OS.GetName() switch
+        {
+            "Windows" => ["Arial", "Segoe UI Emoji", "Microsoft Sans Serif", "Microsoft YaHei", "Malgun Gothic"],
+            "macOS" => ["Arial", "Arial Unicode MS"],
+            _ => ["Noto Sans", "DejaVu Sans", "Liberation Sans", "Noto Color Emoji", "Noto Sans CJK SC", "Noto Sans CJK KR", "Noto Sans CJK JP"],
+        };
+        return hasTheme ? ["Theme/Fonts/#PT Root UI", .. systemFonts] : systemFonts;
     }
 
     internal static int LogErrorCount;

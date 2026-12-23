@@ -4,11 +4,9 @@ namespace NoesisGodot;
 
 /// <summary>
 /// A rendering strategy for a Noesis view. Implementations, in selection order:
-///  - SharedGLBackend: zero-copy via GL context sharing (Windows, Compatibility renderer)
-///  - VkSharedGLBackend: zero-copy via Vulkan external memory (Windows, Forward+/Mobile;
-///    requires VK_KHR_external_memory_win32 on Godot's device — engine-gated today)
-///  - OffscreenGLBackend: private WGL context + CPU readback (Windows fallback)
-///  - EglOffscreenBackend: headless EGL pbuffer + CPU readback (Linux, all renderers)
+///  - RenderingDeviceBackend: zero-copy on Godot's own graphics device (Forward+ and Mobile renderers, all platforms)
+///  - SharedGLBackend: zero-copy through OpenGL context sharing (Compatibility renderer, Windows and Linux)
+///  - GLReadbackBackend: OpenGL and a copy through the CPU (all renderers, Windows and Linux)
 /// </summary>
 internal interface INoesisRenderBackend : IDisposable
 {
@@ -21,12 +19,27 @@ internal interface INoesisRenderBackend : IDisposable
 
     void Resize(int width, int height);
 
-    /// <summary>Make this backend's GL context current (renderer init/shutdown).</summary>
+    /// <summary>
+    /// Makes this backend's OpenGL context current, if it has one. Every call to a Noesis renderer needs it: Noesis can release textures in all
+    /// of them, and OpenGL deletes those in whatever context is current. In the wrong one that would delete Godot's textures.
+    /// </summary>
     void BeginContext();
 
-    /// <summary>Restore the caller's GL context.</summary>
+    /// <summary>Restores the caller's OpenGL context.</summary>
     void EndContext();
 
-    /// <summary>Ticks and renders the view; returns the output texture (instance may change on resize) or null if not ready.</summary>
-    Godot.Texture2D RenderFrame(Noesis.View view, double timeSeconds);
+    /// <summary>The rendered frame. It stays the same object when the size changes.</summary>
+    Godot.Texture2D Texture { get; }
+
+    /// <summary>Calls View.Update() with the right OpenGL context. Event handlers run in there, and Noesis can release textures.</summary>
+    void Update(Noesis.View view, double time);
+
+    /// <summary>False when drawing now would be useless, for example because Godot has not shown the previous frame yet.</summary>
+    bool CanDraw { get; }
+
+    /// <summary>Draws the current render tree of a view. Called between BeginContext() and EndContext().</summary>
+    void Draw(Noesis.Renderer renderer);
+
+    /// <summary>Makes the drawn frame visible in <see cref="Texture"/>. Called after EndContext().</summary>
+    void Publish();
 }

@@ -10,6 +10,7 @@ $ErrorActionPreference = 'Stop'
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $addonDirectory = Join-Path $repositoryRoot 'addons/noesisgui'
 $addonDirectoryPrefix = $addonDirectory + [System.IO.Path]::DirectorySeparatorChar
+# These go inside the addon folder, so unzipping into a project cannot overwrite the project's own README or license.
 $rootFiles = @('README.md', 'CHANGELOG.md', 'LICENSE')
 $resolvedOutputPath = if ([System.IO.Path]::IsPathRooted($OutputPath)) {
     [System.IO.Path]::GetFullPath($OutputPath)
@@ -48,7 +49,7 @@ try {
         [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
             $archive,
             $sourcePath,
-            $rootFile,
+            "addons/noesisgui/$rootFile",
             [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
         $fileCount++
     }
