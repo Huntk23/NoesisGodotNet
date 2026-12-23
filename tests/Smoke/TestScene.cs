@@ -52,7 +52,14 @@ public abstract partial class TestScene : Node
             GD.Print($"[NoesisGUI {Title}] PASS");
         }
 
-        GetTree().Quit(_failures.Count == 0 ? 0 : 1);
+        int exitCode = _failures.Count == 0 ? 0 : 1;
+        if (DisplayServer.GetName() == "Wayland")
+        {
+            // Godot 4.8 sometimes waits forever for its Wayland thread when it closes, even in an empty project.
+            System.Environment.Exit(exitCode);
+        }
+
+        GetTree().Quit(exitCode);
     }
 
     /// <summary>Records a failure and goes on.</summary>
