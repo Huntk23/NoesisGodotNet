@@ -620,7 +620,10 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
     {
         RenderingDevice.DrawFlags flags = pass.Clear ? RenderingDevice.DrawFlags.ClearAll : RenderingDevice.DrawFlags.DefaultAll;
         long list = _device.DrawListBegin(pass.Surface.Framebuffer, flags, Transparent);
-        _device.DrawListBindUniformSet(list, geometry, GeometrySet);
+        if (pass.FirstDraw < endDraw) // a UI that shows nothing has no geometry
+        {
+            _device.DrawListBindUniformSet(list, geometry, GeometrySet);
+        }
 
         var current = new Draw { Scissor = pass.Surface.Area };
         foreach (ref Draw draw in CollectionsMarshal.AsSpan(_draws)[pass.FirstDraw..endDraw])

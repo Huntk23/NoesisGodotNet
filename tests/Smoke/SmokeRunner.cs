@@ -33,6 +33,7 @@ public partial class SmokeRunner : TestScene
     protected override async Task RunAsync()
     {
         CheckPaths();
+        await CheckEmptyViewAsync(); // first, because later views use the buffers of the ones before them
 
         var view = new NoesisView
         {
@@ -100,6 +101,16 @@ public partial class SmokeRunner : TestScene
     {
         string path = GodotResourceUtil.ToResPath("res://properties/AssemblyInfo.cs");
         Require(path == "res://Properties/AssemblyInfo.cs", $"The path of a file in 'Properties' became {path}.");
+    }
+
+    /// <summary>A UI can be empty at first, for example a HUD.</summary>
+    private async Task CheckEmptyViewAsync()
+    {
+        NoesisView view = AddView("EmptyView");
+        view.Root.Visibility = Noesis.Visibility.Hidden;
+        await WaitForFrames(2);
+        Require(view.Texture != null, "An empty UI did not produce a texture.");
+        view.Free();
     }
 
     /// <summary>A static UI must not be drawn again and again, and a change must still show up.</summary>
