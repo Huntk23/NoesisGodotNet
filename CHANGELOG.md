@@ -1,31 +1,59 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-beta.1
 
-- Retargeted the plugin project and unit tests from `net8.0` (end of support
-  November 2026) to `net10.0`, still on Godot 4.7
-- CI now builds and tests with the .NET 10 SDK and adds a `net8.0` compile
-  check so Godot 4.7 projects that still target `net8.0` can use the addon
-- README now lists the .NET 10 SDK and a .NET 10-capable IDE as requirements
+The first beta of 1.0. It includes the changes of 0.11.0, which was never
+released on its own.
 
-## 0.11.0 - Backend capabilities
+### Upgrading from 0.10
 
-- Extracted backend probing, selection, initialization, and fallback from
-  `NoesisViewHost` into a dedicated backend factory
-- Added deterministic selection tests for Windows, Linux, macOS, zero-copy,
-  and readback combinations
-- Added public per-view `RenderingStatus` diagnostics to `NoesisView` and
-  `NoesisView3D`
-- Consolidated backend startup reporting into one selected-backend message per
-  view, including fallback reasons
-- Extended unit and engine-smoke coverage for backend status, transfer mode,
-  resize, reload, and disposal behavior
-- CI now builds and tests on macOS Apple Silicon and Intel in addition to
-  Windows and Linux
-- Release archives now extract directly to `addons/noesisgui`, include the
-  README, changelog, and license, and are checked against the source manifest
-- Reworked the README around installation, supported platforms, examples, and
-  rendering behavior
+- The project targets Godot 4.8 and `net10.0`. Godot 4.7 projects can still use
+  the addon, also with `net8.0`; CI checks that
+- The release archive puts everything in `addons/noesisgui/`, including the
+  README, changelog, and license
+- Clicks on empty areas of a view now reach the game. Give an element
+  `Background="Transparent"` to catch them, as in WPF
+- The mouse wheel scrolls three lines per notch, the Windows default. It
+  scrolled almost five times as far before
+- `NoesisInputMapper.Forward` handles pointer events only and takes a scale
+  instead of a source control. `OffscreenGLBackend` is no longer public
+
+### Rendering
+
+- Fixed crashes and corrupted pictures in other views when one view closes
+- Fixed the Compatibility renderer on Linux with X11
+- A frame is drawn only when the UI changed, so an idle view costs next to
+  nothing. `RequestRedraw()` still forces a frame
+- Direct3D 12 projects no longer probe the Vulkan path
+- Added `RenderingStatus` to `NoesisView` and `NoesisView3D`. It names the
+  render path of a view and says why that path was chosen; the same text is
+  logged once per view
+
+### Input and layout
+
+- The UI is rendered at its size on screen, so it stays sharp and receives
+  clicks in the right place with the `canvas_items` stretch mode
+- Keys and gamepad buttons that the UI does not use reach the game
+- The D-pad and left stick no longer move the focus twice
+- Hover effects end when the mouse leaves the view
+- Added `Focusable`, for views that should never take the keyboard
+- A view that is moved in the scene tree, or removed and added again, loads its
+  XAML again instead of staying blank
+- `Material` set in the scene is no longer replaced
+
+### Exports
+
+- The Noesis license is copied into exported games, and the export dialog warns
+  when there is none. Environment variables and `override.cfg` used to work only
+  in the editor, so exported games ran as a trial
+- Release exports no longer open the network port of the Noesis Inspector
+
+### Project
+
+- CI runs the addon in Godot on Linux with Vulkan, OpenGL, and headless, and
+  builds and tests on Windows, Linux, and macOS
+- Versions with a suffix such as `-beta.1` are published as prereleases, after
+  all checks pass
 
 ## 0.10.1 - Test foundation
 
@@ -73,8 +101,8 @@
   (`GL_EXT_memory_object_win32`), Noesis renders into it, Godot samples it via
   `TextureCreateFromExtension` + `Texture2DRD` - zero copies
 - Currently inactive on stock Godot: the device lacks
-  `VK_KHR_external_memory_win32` (see docs/godot-proposal-external-memory.md);
-  automatic fallback to readback
+  `VK_KHR_external_memory_win32` (see godot-proposals #15210); automatic
+  fallback to readback
 
 ## 0.8 - Linux support
 

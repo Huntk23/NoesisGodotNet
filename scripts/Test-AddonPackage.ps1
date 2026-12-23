@@ -25,7 +25,7 @@ foreach ($rootFile in @('README.md', 'CHANGELOG.md', 'LICENSE')) {
     if (![System.IO.File]::Exists((Join-Path $repositoryRoot $rootFile))) {
         throw "Required package file '$rootFile' does not exist."
     }
-    $expectedEntries.Add($rootFile) | Out-Null
+    $expectedEntries.Add("addons/noesisgui/$rootFile") | Out-Null
 }
 
 $addonFiles = Get-ChildItem -LiteralPath $addonDirectory -File -Recurse

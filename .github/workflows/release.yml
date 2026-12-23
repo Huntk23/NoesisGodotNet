@@ -5,7 +5,11 @@ on:
     tags: ['v*']
 
 jobs:
+  checks:
+    uses: ./.github/workflows/build.yml
+
   release:
+    needs: checks
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -36,3 +40,5 @@ jobs:
           files: dist/noesisgui-addon-*.zip
           fail_on_unmatched_files: true
           body_path: dist/release-notes.md
+          # A version such as 1.0.0-beta.1 must not replace the latest stable release.
+          prerelease: ${{ contains(github.ref_name, '-') }}

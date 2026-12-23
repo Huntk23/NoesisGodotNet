@@ -75,10 +75,11 @@ $releaseNotes.AddRange($section)
 $releaseNotes.Add('')
 $releaseNotes.Add('## Installation')
 $releaseNotes.Add('')
-$releaseNotes.Add('Unzip the addon into your Godot .NET project so the folder lands at')
-$releaseNotes.Add('`addons/noesisgui/`. Add the `Noesis.GUI` and `Noesis.App.Theme`')
-$releaseNotes.Add('NuGet packages and `<UseRidGraph>true</UseRidGraph>` to your project,')
-$releaseNotes.Add('build it, and enable the plugin. Full instructions are in the README.')
+$releaseNotes.Add('Unzip the archive into the root of your Godot .NET project. Everything in')
+$releaseNotes.Add('it goes into `addons/noesisgui/`. Add the `Noesis.GUI` and')
+$releaseNotes.Add('`Noesis.App.Theme` NuGet packages and `<UseRidGraph>true</UseRidGraph>` to')
+$releaseNotes.Add('your project, build it, and enable the plugin. Full instructions are in')
+$releaseNotes.Add('`addons/noesisgui/README.md`.')
 
 $resolvedOutputPath = if ([System.IO.Path]::IsPathRooted($OutputPath)) {
     $OutputPath

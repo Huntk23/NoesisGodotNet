@@ -30,7 +30,8 @@ Godot 4.7 projects keep working too, including ones that still target `net8.0`; 
 
 ## Install
 
-1. Copy `addons/noesisgui/` into your Godot .NET project.
+1. Unzip a [release](https://github.com/Huntk23/NoesisGodotNet/releases) into the root of your Godot .NET project, or
+   copy `addons/noesisgui/` there.
 2. In your project file, set `TargetFramework` to `net10.0` and add the packages and legacy RID support:
 
    ```xml

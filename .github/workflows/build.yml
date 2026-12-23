@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 jobs:
   build:
@@ -57,6 +58,53 @@ jobs:
           sed -i 's|Godot.NET.Sdk/[0-9.]*|Godot.NET.Sdk/4.7.1|' NoesisGodot.csproj
           dotnet restore NoesisGodot.csproj -p:TargetFramework=net8.0
           dotnet build NoesisGodot.csproj -c Debug --no-restore -p:TargetFramework=net8.0
+
+  smoke:
+    name: Run in Godot (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux, Vulkan
+            arguments: --rendering-method forward_plus
+          - name: Linux, OpenGL
+            arguments: --rendering-method gl_compatibility
+          - name: Linux, headless
+            arguments: --headless
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: 4.8-stable
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # The runners have no GPU, so Mesa renders in software.
+      - name: Install a virtual display and software graphics drivers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libegl1 libgles2
+
+      - name: Install Godot
+        run: |
+          name="Godot_v${GODOT_VERSION}_mono_linux"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/${name}_x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          echo "GODOT=$RUNNER_TEMP/${name}_x86_64/$name.x86_64" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: dotnet build NoesisGodot.csproj -c Debug
+
+      - name: Import assets
+        run: timeout 300 "$GODOT" --headless --path . --import
+
+      - name: Create, render, resize, reload and close views
+        run: timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path . ${{ matrix.arguments }} res://tests/Smoke/SmokeRunner.tscn
+
+      - name: Share input with the game
+        run: timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" "$GODOT" --path . ${{ matrix.arguments }} res://tests/Smoke/ViewInputRunner.tscn
 
   package:
     name: Verify release package
