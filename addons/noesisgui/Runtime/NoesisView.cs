@@ -91,6 +91,7 @@ public partial class NoesisView : TextureRect
         // Tied to Godot focus so exactly one view shows a caret at a time.
         FocusEntered += _host.Activate;
         FocusExited += _host.Deactivate;
+        FocusExited += _keys.Reset;
         MouseExited += OnMouseExited;
         _host.CursorChanged += shape => MouseDefaultCursorShape = shape;
         _host.ReloadFailed += ShowReloadError;
@@ -234,6 +235,23 @@ public partial class NoesisView : TextureRect
 
     /// <summary>Lets the mouse through where the UI is empty, so controls behind the view and the game receive those clicks.</summary>
     public override bool _HasPoint(Vector2 point) => new Rect2(Vector2.Zero, Size).HasPoint(point) && _host.WantsMouseAt(point);
+
+    public override void _Notification(int what)
+    {
+        // From now on, no input arrives here. Deferred, because the cause can be an event handler of the UI in the middle of a click.
+        bool hidden = what == NotificationVisibilityChanged && !IsVisibleInTree();
+        if (hidden || what == NotificationWMWindowFocusOut || what == NotificationPaused || what == NotificationDisabled)
+        {
+            CallDeferred(MethodName.CancelInput);
+        }
+    }
+
+    private void CancelInput()
+    {
+        _host.CancelInput();
+        _keys.Reset();
+        _redrawRequested = true;
+    }
 
     private void OnMouseExited()
     {

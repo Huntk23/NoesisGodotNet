@@ -35,11 +35,15 @@ public partial class ViewInputRunner : TestScene
         await CreateViewAsync();
         await CheckMouseAsync();
         await CheckKeyboardAsync();
+        await CheckMissingReleaseAsync("The window lost the focus", () => _viewport.PropagateNotification((int) NotificationWMWindowFocusOut), () => { });
+        await CheckMissingReleaseAsync("The game was paused", () => GetTree().Paused = true, () => GetTree().Paused = false);
+        await CheckMissingReleaseAsync("The view was hidden", _view.Hide, _view.Show);
+        await CheckMissingReleaseAsync("The UI paused the game", () => GetTree().Paused = true, () => GetTree().Paused = false, true);
         await CheckGamepadAsync();
         await CheckScaleAsync();
         await CheckReturningToTheTreeAsync();
         await CheckClosingFromTheUiAsync();
-        await CheckPanelReturningToTheTreeAsync();
+        await CheckPanelAsync();
     }
 
     private void CheckNodeSettings()
@@ -63,11 +67,16 @@ public partial class ViewInputRunner : TestScene
         codeView.Free();
     }
 
-    /// <summary>A Godot button fills the viewport, with the view on top of it.</summary>
+    /// <summary>
+    /// A Godot button fills the viewport, with the view on top of it. The window around them stays closed. It keeps the real mouse and focus of
+    /// the computer away from the test, because Godot ends a click when the window loses the focus.
+    /// </summary>
     private async Task CreateViewAsync()
     {
+        var window = new Window { Visible = false };
+        AddChild(window);
         _viewport = new SubViewport { Size = new Vector2I(400, 300) };
-        AddChild(_viewport);
+        window.AddChild(_viewport);
         var hud = new Control { Size = new Vector2(400, 300) };
         _viewport.AddChild(hud);
 
@@ -151,6 +160,53 @@ public partial class ViewInputRunner : TestScene
         Check(input.Text == "j" && seen == "", $"Typing in a text box gave '{input.Text}', and the game saw '{seen}'.");
         await TapAsync(Key.F8, 0);
         Check(_game.TakeKeys() == "F8 down, F8 up", "A function key did not reach the game while a text box had focus.");
+    }
+
+    /// <summary>The view stops receiving input while a mouse button and keys are down, so it never sees their release.</summary>
+    private async Task CheckMissingReleaseAsync(string reason, Action interrupt, Action resume, bool byEventHandler = false)
+    {
+        var first = Find<Noesis.Button>("First");
+        int clicks = 0;
+        Noesis.RoutedEventHandler countClick = (_, _) => clicks++;
+        Noesis.MouseButtonEventHandler interruptPress = (_, _) => interrupt();
+        first.Click += countClick;
+        if (byEventHandler)
+        {
+            first.PreviewMouseLeftButtonDown += interruptPress;
+        }
+
+        _view.GrabFocus();
+        Find<Noesis.TextBox>("Input").Focus();
+        Push(new InputEventKey { Keycode = Key.J, PhysicalKeycode = Key.J, Unicode = 'j', Pressed = true });
+        Push(new InputEventKey { Keycode = Key.Alt, PhysicalKeycode = Key.Alt, Pressed = true });
+        Move(OnFirst);
+        Press(OnFirst, true);
+        Check(first.IsPressed, "The mouse did not press the XAML button.");
+        await WaitForFrames(1);
+        if (!byEventHandler)
+        {
+            interrupt();
+            await WaitForFrames(1);
+        }
+
+        resume();
+        await WaitForFrames(1);
+        Check(!first.IsPressed && clicks == 0, $"{reason} during a click: pressed={first.IsPressed}, clicks={clicks}.");
+
+        _view.GrabFocus();
+        first.Focus();
+        _game.TakeKeys();
+        await TapAsync(Key.J, 'j');
+        string seen = _game.TakeKeys();
+        Check(seen == "J down, J up", $"{reason} while a text box used the key J. Then the game saw '{seen}' instead of the whole key press.");
+        await TapAsync(Key.Space, ' ');
+        Check(clicks == 1, $"{reason} while Alt was down. Then the space bar clicked the XAML button {clicks} times.");
+
+        int before = _clicksBehind;
+        await ClickAsync(OnEmptyArea);
+        Check(_clicksBehind == before + 1, $"{reason} during a click, and then the view kept the mouse.");
+        first.Click -= countClick;
+        first.PreviewMouseLeftButtonDown -= interruptPress;
     }
 
     private async Task CheckGamepadAsync()
@@ -258,7 +314,7 @@ public partial class ViewInputRunner : TestScene
         closing.Free();
     }
 
-    private async Task CheckPanelReturningToTheTreeAsync()
+    private async Task CheckPanelAsync()
     {
         var panel = new NoesisView3D { Name = "Panel", Xaml = Xaml, ViewModel = "from the view model" };
         AddChild(panel);
@@ -272,6 +328,16 @@ public partial class ViewInputRunner : TestScene
         Check(panel.GetChildCount() == children, $"The 3D panel has {panel.GetChildCount()} children after returning to the tree instead of {children}.");
         var material = (StandardMaterial3D) panel.GetChild<MeshInstance3D>(0).MaterialOverride;
         Check(panel.GetChild<MeshInstance3D>(0).Visible && material.AlbedoTexture != null, "The 3D panel shows no frame after returning to the tree.");
+
+        int clicks = 0;
+        var first = (Noesis.Button) panel.Root.FindName("First");
+        first.Click += (_, _) => clicks++;
+        var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true };
+        panel._InputEvent(null, press, panel.ToGlobal(new Vector3(-0.68f, 0.42f, 0f)), Vector3.Back, 0);
+        Check(first.IsPressed, "The mouse did not press the XAML button on the 3D panel.");
+        panel.Notification((int) NotificationWMWindowFocusOut);
+        await WaitForFrames(2);
+        Check(!first.IsPressed && clicks == 0, $"The window lost the focus during a click on the 3D panel: pressed={first.IsPressed}, clicks={clicks}.");
         panel.Free();
     }
 

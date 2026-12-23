@@ -76,7 +76,7 @@ internal sealed class NoesisKeyRouter
         }
     }
 
-    /// <summary>Forgets keys that are still held, for example because the view was replaced.</summary>
+    /// <summary>Forgets keys that are still held, for example because the view lost the focus.</summary>
     public void Reset() => _usedKeys.Clear();
 
     private bool KeyDown(Noesis.View view, Noesis.Key key)

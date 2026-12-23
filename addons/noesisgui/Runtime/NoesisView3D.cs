@@ -233,6 +233,7 @@ public partial class NoesisView3D : StaticBody3D
         if (GodotObject.IsInstanceValid(_keyboardOwner))
         {
             _keyboardOwner._host.Deactivate();
+            _keyboardOwner._keys.Reset();
         }
 
         _keyboardOwner = this;
@@ -300,6 +301,23 @@ public partial class NoesisView3D : StaticBody3D
         MouseButton.Middle => CapturedMouseButtons.Middle,
         _ => CapturedMouseButtons.Left,
     };
+
+    public override void _Notification(int what)
+    {
+        // From now on, no input arrives here. Deferred, because the cause can be an event handler of the UI in the middle of a click.
+        bool hidden = what == NotificationVisibilityChanged && !IsVisibleInTree();
+        if (hidden || what == NotificationWMWindowFocusOut || what == NotificationPaused || what == NotificationDisabled)
+        {
+            CallDeferred(MethodName.CancelInput);
+        }
+    }
+
+    private void CancelInput()
+    {
+        _host.CancelInput();
+        _keys.Reset();
+        _capturedMouseButtons = CapturedMouseButtons.None;
+    }
 
     private void OnMouseExited()
     {

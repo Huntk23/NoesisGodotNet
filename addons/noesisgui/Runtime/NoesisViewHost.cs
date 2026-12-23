@@ -263,6 +263,19 @@ public sealed class NoesisViewHost : IDisposable
         View?.Deactivate();
     }
 
+    /// <summary>
+    /// Forgets the keys and mouse buttons that are down, without clicking anything. Call this when their release will not arrive. Otherwise Alt
+    /// stays pressed after every Alt+Tab, and a slider that was being dragged keeps following the mouse.
+    /// </summary>
+    internal void CancelInput()
+    {
+        View?.Deactivate();
+        if (_isActive)
+        {
+            View?.Activate();
+        }
+    }
+
     /// <summary>Reloads the XAML and rebuilds the view, preserving the ViewModel.</summary>
     public void ReloadXaml()
     {

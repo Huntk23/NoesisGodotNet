@@ -55,6 +55,9 @@ released on its own.
 - Keys and gamepad buttons that the UI does not use reach the game
 - The D-pad and left stick no longer move the focus twice
 - Hover effects end when the mouse leaves the view
+- Keys and mouse buttons no longer stay pressed in the UI when the window loses
+  the focus, the game is paused, or the view is hidden while they are down.
+  Before, the UI took every key for Alt plus that key after an Alt+Tab
 - Added `Focusable`, for views that should never take the keyboard
 - A view that is moved in the scene tree, or removed and added again, loads its
   XAML again instead of staying blank
