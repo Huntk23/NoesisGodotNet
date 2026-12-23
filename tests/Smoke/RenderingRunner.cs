@@ -82,7 +82,7 @@ public partial class RenderingRunner : TestScene
         for (var frame = 0; frame < 4; frame++)
         {
             Require(host.RenderFrame(), $"{host.RenderingStatus.BackendName} did not produce a frame.");
-            await WaitForFrames(1);
+            await WaitForDrawnFrames(1);
         }
     }
 

@@ -1,39 +1,66 @@
 using System;
 using System.Runtime.InteropServices;
+using Godot;
 
 namespace NoesisGodot;
 
 /// <summary>
-/// The private OpenGL context on Linux: headless EGL with a tiny pbuffer, so it works on X11, on Wayland and without a display.
+/// An OpenGL context on Linux that was made with EGL. The isolated one has a tiny pbuffer, so it works with X11, with Wayland and without a
+/// display. The shared one is for the Compatibility renderer with Wayland.
 ///
-/// Godot's Compatibility renderer may hold its own context via GLX (X11) or EGL (Wayland). Making ours current displaces either, so it
-/// saves and restores whichever was active. GLX entry points may not exist on pure-Wayland systems, so those calls are guarded.
+/// Godot may hold its own context via GLX (X11) or EGL (Wayland). Making ours current displaces either, so it saves and restores whichever
+/// was active. GLX entry points may not exist on pure-Wayland systems, so those calls are guarded.
 /// </summary>
 internal sealed class EglContext : GLContext
 {
-    private static EglContext _instance;
+    private static EglContext _isolated;
 
-    private readonly IntPtr _display; // the default display; never terminated because Godot may use it too (Wayland)
+    private readonly IntPtr _display; // never terminated because Godot may use it too (Wayland)
     private readonly IntPtr _context;
-    private readonly IntPtr _surface;
+    private readonly IntPtr _surface; // 0: use the one of the caller
 
     // The caller's context (either API)
     private IntPtr _savedEglDisplay, _savedEglDraw, _savedEglRead, _savedEglCtx;
     private IntPtr _savedGlxDisplay, _savedGlxDrawable, _savedGlxCtx;
 
-    public static EglContext Get() => _instance ??= new EglContext();
+    /// <summary>A context of its own, usable under every Godot renderer.</summary>
+    public static EglContext GetIsolated() => _isolated ??= new EglContext();
+
+    public static EglContext CreateSharedWithGodot() =>
+        new(GodotGL.GetHandle(DisplayServer.HandleType.EglDisplay), GodotGL.GetHandle(DisplayServer.HandleType.EglConfig), GodotGL.Context);
+
+    private EglContext(IntPtr display, IntPtr config, IntPtr shareWith)
+    {
+        IsSharedWithGodot = true;
+        _display = display;
+        _context = eglCreateContext(_display, config, shareWith, [EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 3, EGL_NONE]);
+        if (_context == IntPtr.Zero)
+        {
+            throw new InvalidOperationException($"eglCreateContext with Godot's context failed (0x{eglGetError():X}).");
+        }
+
+        try
+        {
+            CreateDevice();
+        }
+        catch
+        {
+            eglDestroyContext(_display, _context);
+            throw;
+        }
+    }
 
     private EglContext()
     {
-        _display = eglGetDisplay(IntPtr.Zero /* EGL_DEFAULT_DISPLAY */);
-        if (_display == IntPtr.Zero)
-        {
-            throw new InvalidOperationException("eglGetDisplay failed.");
-        }
-
+        _display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
         if (!eglInitialize(_display, out _, out _))
         {
-            throw new InvalidOperationException($"eglInitialize failed (0x{eglGetError():X}).");
+            // Mesa's default is the X server, which is missing on servers and with Wayland alone.
+            _display = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, IntPtr.Zero);
+            if (!eglInitialize(_display, out _, out _))
+            {
+                throw new InvalidOperationException($"eglInitialize failed (0x{eglGetError():X}).");
+            }
         }
 
         if (!eglBindAPI(EGL_OPENGL_API))
@@ -113,7 +140,8 @@ internal sealed class EglContext : GLContext
         {
         }
 
-        if (!eglMakeCurrent(_display, _surface, _surface, _context))
+        bool hasSurface = _surface != IntPtr.Zero;
+        if (!eglMakeCurrent(_display, hasSurface ? _surface : _savedEglDraw, hasSurface ? _surface : _savedEglRead, _context))
         {
             int error = eglGetError();
             RestoreCallerContext();
@@ -152,6 +180,8 @@ internal sealed class EglContext : GLContext
         return address;
     }
 
+    private const IntPtr EGL_DEFAULT_DISPLAY = 0;
+    private const uint EGL_PLATFORM_SURFACELESS_MESA = 0x31DD;
     private const int EGL_SURFACE_TYPE = 0x3033;
     private const int EGL_PBUFFER_BIT = 0x0001;
     private const int EGL_RENDERABLE_TYPE = 0x3040;
@@ -161,6 +191,8 @@ internal sealed class EglContext : GLContext
     private const int EGL_GREEN_SIZE = 0x3023;
     private const int EGL_RED_SIZE = 0x3024;
     private const int EGL_NONE = 0x3038;
+    private const int EGL_CONTEXT_MAJOR_VERSION = 0x3098;
+    private const int EGL_CONTEXT_MINOR_VERSION = 0x30FB;
     private const int EGL_WIDTH = 0x3057;
     private const int EGL_HEIGHT = 0x3056;
     private const uint EGL_OPENGL_API = 0x30A2;
@@ -172,6 +204,9 @@ internal sealed class EglContext : GLContext
 
     [DllImport(EglLib)]
     private static extern IntPtr eglGetDisplay(IntPtr nativeDisplay);
+
+    [DllImport(EglLib)]
+    private static extern IntPtr eglGetPlatformDisplay(uint platform, IntPtr nativeDisplay, IntPtr attribs);
 
     [DllImport(EglLib)]
     private static extern bool eglInitialize(IntPtr display, out int major, out int minor);

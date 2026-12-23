@@ -28,7 +28,11 @@ released on its own.
 - This replaces the Vulkan/OpenGL interop, which waited for a change in Godot
 - The edges of shapes are smooth
 - Fixed crashes and corrupted pictures in other views when one view closes
-- Fixed the Compatibility renderer on Linux with X11
+- Fixed the Compatibility renderer on Linux with X11. With X11 and with Wayland,
+  it now draws without a copy through the CPU, as on Windows
+- With the Compatibility renderer, textures and viewports that an event handler
+  of the UI creates for the game no longer show a wrong picture
+- The OpenGL fallback on Linux works without an X server
 - A frame is drawn only when the UI changed, so an idle view costs next to
   nothing. `RequestRedraw()` still forces a frame
 - Added `RenderingStatus` to `NoesisView` and `NoesisView3D`. It names the

@@ -71,9 +71,16 @@ jobs:
           - name: Linux, OpenGL
             os: ubuntu-latest
             arguments: --rendering-method gl_compatibility
+          - name: Linux, OpenGL with Wayland
+            os: ubuntu-latest
+            arguments: --display-driver wayland --rendering-method gl_compatibility
           - name: Linux, headless
             os: ubuntu-latest
             arguments: --headless
+          - name: Linux, copy through the CPU
+            os: ubuntu-latest
+            arguments: --rendering-method forward_plus
+            test_arguments: -- --zero-copy=off
           # These two show how the addon does there, but do not block anything: nobody has tested macOS on a real Mac yet, and neither runner
           # has a real GPU.
           - name: Windows, Direct3D 12, experimental
@@ -107,6 +114,16 @@ jobs:
           Xvfb :99 -screen 0 1280x720x24 &
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
 
+      - name: Start a virtual Wayland display
+        if: ${{ contains(matrix.arguments, 'wayland') }}
+        run: |
+          sudo apt-get install -y weston
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/wayland"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          weston --backend=headless --renderer=gl --width=1280 --height=720 --socket=wayland-99 --idle-time=0 &
+          echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+          echo "WAYLAND_DISPLAY=wayland-99" >> "$GITHUB_ENV"
+
       - name: Install Godot
         run: |
           name="Godot_v${GODOT_VERSION}_mono"
@@ -129,17 +146,17 @@ jobs:
 
       - name: Create, render, resize, reload and close views
         timeout-minutes: 3
-        run: '"$GODOT" --path . ${{ matrix.arguments }} res://tests/Smoke/SmokeRunner.tscn'
+        run: '"$GODOT" --path . ${{ matrix.arguments }} res://tests/Smoke/SmokeRunner.tscn ${{ matrix.test_arguments }}'
 
       - name: Share input with the game
         if: ${{ !cancelled() && steps.import.outcome == 'success' }}
         timeout-minutes: 3
-        run: '"$GODOT" --path . ${{ matrix.arguments }} res://tests/Smoke/ViewInputRunner.tscn'
+        run: '"$GODOT" --path . ${{ matrix.arguments }} res://tests/Smoke/ViewInputRunner.tscn ${{ matrix.test_arguments }}'
 
       - name: Compare the rendering with the expected picture
         if: ${{ !cancelled() && steps.import.outcome == 'success' }}
         timeout-minutes: 3
-        run: '"$GODOT" --path . ${{ matrix.arguments }} res://tests/Smoke/RenderingRunner.tscn'
+        run: '"$GODOT" --path . ${{ matrix.arguments }} res://tests/Smoke/RenderingRunner.tscn ${{ matrix.test_arguments }}'
 
   package:
     name: Verify release package

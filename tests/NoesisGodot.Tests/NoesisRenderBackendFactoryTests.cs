@@ -36,6 +36,10 @@ public sealed class NoesisRenderBackendFactoryTests
         },
         {
             (int) NoesisHostPlatform.Linux, true, false, true,
+            [NoesisRenderBackendKind.SharedOpenGl, NoesisRenderBackendKind.LinuxEglReadback]
+        },
+        {
+            (int) NoesisHostPlatform.Linux, true, false, false,
             [NoesisRenderBackendKind.LinuxEglReadback]
         },
         {

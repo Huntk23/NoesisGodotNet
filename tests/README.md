@@ -12,7 +12,7 @@ dotnet test tests/NoesisGodot.Tests/NoesisGodot.Tests.csproj -c Debug
 
 These scenes run the addon in the engine. Each one prints `PASS` and ends with exit code `0`, or prints what failed and ends with `1`. An error in the log counts as a failure too.
 
-- `Smoke/SmokeRunner.tscn` creates a `NoesisView`, renders it, resizes it, reloads its XAML, and closes it.
+- `Smoke/SmokeRunner.tscn` creates a `NoesisView`, renders it, resizes it, reloads its XAML, and closes it. It also fails when the view uses a slower render path than it should.
 - `Smoke/ViewInputRunner.tscn` checks how a view shares mouse, keyboard and gamepad input with the game, how it follows the window scale, and that it survives leaving the scene tree.
 - `Smoke/RenderingRunner.tscn` draws a page with every brush, effect and blend mode and compares it with `Smoke/UI/Rendering.png`.
 
@@ -28,6 +28,12 @@ godot --path . --rendering-method gl_compatibility res://tests/Smoke/RenderingRu
 ```
 
 On Windows, use the `_console.exe` of Godot to see the output. `--headless` works on Windows and Linux when OpenGL is available, but there is no picture to compare then.
+
+Add `-- --zero-copy=off` to test the copy through the CPU on Windows and Linux, which is otherwise only the fallback:
+
+```shell
+godot --path . res://tests/Smoke/RenderingRunner.tscn -- --zero-copy=off
+```
 
 `Rendering.png` comes from the OpenGL renderer that is part of Noesis, so the native renderer is compared with the original. After a Noesis update that changes the looks, or a change to `Rendering.xaml`, renew it with the Compatibility renderer:
 

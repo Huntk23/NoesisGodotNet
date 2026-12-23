@@ -3,17 +3,18 @@ using Godot;
 namespace NoesisGodot;
 
 /// <summary>
-/// Renders in a private OpenGL context and copies the pixels through the CPU into a Godot ImageTexture. This works under every Godot renderer
-/// and keeps Noesis and Godot GL state apart, at the cost of one GPU-to-CPU copy and one upload per drawn frame.
+/// Copies the pixels through the CPU into a Godot ImageTexture. This works under every Godot renderer, at the cost of one GPU-to-CPU copy and
+/// one upload per drawn frame.
 /// </summary>
-internal sealed class GLReadbackBackend(GLReadbackBackend.ContextProvider getContext) : GLBackend
+internal sealed class GLReadbackBackend(GLReadbackBackend.ContextProvider getIsolatedContext) : GLBackend
 {
     public delegate GLContext ContextProvider();
 
     private byte[] _pixels;
     private Image _image;
 
-    protected override GLContext GetContext() => getContext();
+    // Nothing here needs a shared context, but the event handlers of the UI do (see GLBackend.Update).
+    protected override GLContext GetContext() => GodotGL.Probe().IsSupported ? GodotGL.SharedContext : getIsolatedContext();
 
     protected override uint CreateOutput(int width, int height)
     {

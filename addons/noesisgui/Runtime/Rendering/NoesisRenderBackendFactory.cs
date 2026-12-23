@@ -56,18 +56,14 @@ internal static class NoesisRenderBackendFactory
             candidates.Add(NoesisRenderBackendKind.Native);
         }
 
-        if (platform == NoesisHostPlatform.Windows)
+        if (hasReadback)
         {
             if (zeroCopyEnabled && sharedOpenGlSupported)
             {
                 candidates.Add(NoesisRenderBackendKind.SharedOpenGl);
             }
 
-            candidates.Add(NoesisRenderBackendKind.WindowsOpenGlReadback);
-        }
-        else if (platform == NoesisHostPlatform.Linux)
-        {
-            candidates.Add(NoesisRenderBackendKind.LinuxEglReadback);
+            candidates.Add(platform == NoesisHostPlatform.Windows ? NoesisRenderBackendKind.WindowsOpenGlReadback : NoesisRenderBackendKind.LinuxEglReadback);
         }
 
         return candidates;
@@ -77,9 +73,9 @@ internal static class NoesisRenderBackendFactory
     {
         NoesisHostPlatform platform = DetectPlatform();
         NoesisBackendProbe native = GodotRenderDevice.Probe();
-        NoesisBackendProbe sharedOpenGl = platform == NoesisHostPlatform.Windows && zeroCopyEnabled
-            ? SharedGLBackend.Probe()
-            : NoesisBackendProbe.Unsupported("Shared OpenGL was not probed.");
+        NoesisBackendProbe sharedOpenGl = platform is NoesisHostPlatform.Windows or NoesisHostPlatform.Linux
+            ? GodotGL.Probe()
+            : NoesisBackendProbe.Unsupported("Only Windows and Linux have it.");
 
         IReadOnlyList<NoesisRenderBackendKind> candidates = GetCandidateOrder(platform, zeroCopyEnabled, native.IsSupported, sharedOpenGl.IsSupported);
         if (candidates.Count == 0)
@@ -116,7 +112,7 @@ internal static class NoesisRenderBackendFactory
                 continue;
             }
 
-            string detail = BuildSelectionDetail(platform, zeroCopyEnabled, native, sharedOpenGl, kind, failures);
+            string detail = BuildSelectionDetail(zeroCopyEnabled, native, sharedOpenGl, kind, failures);
             NoesisRenderingStatus status = NoesisRenderingStatus.Ready(kind, detail, driver);
             GD.Print($"[NoesisGUI] {ownerName}: {status}");
             return NoesisRenderBackendResult.Success(backend, status);
@@ -128,7 +124,7 @@ internal static class NoesisRenderBackendFactory
         return NoesisRenderBackendResult.Failure(failureStatus, error);
     }
 
-    private static string BuildSelectionDetail(NoesisHostPlatform platform, bool zeroCopyEnabled, NoesisBackendProbe native, NoesisBackendProbe sharedOpenGl, NoesisRenderBackendKind selected, IReadOnlyCollection<string> failures)
+    private static string BuildSelectionDetail(bool zeroCopyEnabled, NoesisBackendProbe native, NoesisBackendProbe sharedOpenGl, NoesisRenderBackendKind selected, IReadOnlyCollection<string> failures)
     {
         var details = new List<string>(failures);
         if (!NoesisRenderingStatus.IsZeroCopyBackend(selected))
@@ -144,7 +140,7 @@ internal static class NoesisRenderBackendFactory
                     details.Add($"Native rendering unavailable: {native.Reason}");
                 }
 
-                if (platform == NoesisHostPlatform.Windows && !sharedOpenGl.IsSupported)
+                if (!sharedOpenGl.IsSupported)
                 {
                     details.Add($"Shared OpenGL unavailable: {sharedOpenGl.Reason}");
                 }
@@ -159,7 +155,7 @@ internal static class NoesisRenderBackendFactory
         NoesisRenderBackendKind.Native => new RenderingDeviceBackend(),
         NoesisRenderBackendKind.SharedOpenGl => new SharedGLBackend(),
         NoesisRenderBackendKind.WindowsOpenGlReadback => new GLReadbackBackend(WglContext.GetIsolated),
-        NoesisRenderBackendKind.LinuxEglReadback => new GLReadbackBackend(EglContext.Get),
+        NoesisRenderBackendKind.LinuxEglReadback => new GLReadbackBackend(EglContext.GetIsolated),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown Noesis render backend."),
     };
 

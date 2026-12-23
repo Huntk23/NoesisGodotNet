@@ -21,7 +21,7 @@ hot-reload, 2D controls, and 3D panels. The repository currently targets Godot 4
 | Platform | Forward+ and Mobile renderers     | Compatibility renderer | Status              |
 |----------|-----------------------------------|------------------------|---------------------|
 | Windows  | Zero-copy, Direct3D 12 and Vulkan | Zero-copy, OpenGL      | Supported           |
-| Linux    | Zero-copy, Vulkan                 | OpenGL with readback   | Supported           |
+| Linux    | Zero-copy, Vulkan                 | Zero-copy, OpenGL      | Supported           |
 | macOS    | Zero-copy, Metal and Vulkan       | Not supported          | Not tested on a Mac |
 
 This repository targets `net10.0`, which Godot 4.8 and later require. The addon is compiled into your own project, so
@@ -120,8 +120,8 @@ Each view uses the first of these paths that works:
 
 1. **Native**, with the Forward+ and Mobile renderers. Noesis draws with Godot's own graphics device, straight into a
    texture that Godot shows in the same frame. Nothing is copied. It is the same code for Vulkan, Direct3D 12 and Metal.
-2. **Shared OpenGL**, with the Compatibility renderer on Windows. Noesis draws straight into a texture of Godot's OpenGL
-   context, so nothing is copied here either.
+2. **Shared OpenGL**, with the Compatibility renderer on Windows and Linux. Noesis draws straight into a texture of
+   Godot's OpenGL context, so nothing is copied here either.
 3. **OpenGL readback**, everywhere else on Windows and Linux, also in headless mode. Noesis draws in an OpenGL context of
    its own, and each new frame is copied through the CPU.
 
@@ -156,7 +156,6 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 ## Roadmap
 
 - Testing on a real Mac
-- Zero-copy rendering with the Compatibility renderer on Linux
 - Custom pixel shaders
 - Optional GDExtension core for non-.NET projects
 

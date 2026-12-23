@@ -5,8 +5,8 @@ namespace NoesisGodot;
 /// <summary>
 /// A rendering strategy for a Noesis view. Implementations, in selection order:
 ///  - RenderingDeviceBackend: zero-copy on Godot's own graphics device (Forward+ and Mobile renderers, all platforms)
-///  - SharedGLBackend: zero-copy through OpenGL context sharing (Compatibility renderer, Windows)
-///  - GLReadbackBackend: private OpenGL context and a copy through the CPU (all renderers, Windows and Linux)
+///  - SharedGLBackend: zero-copy through OpenGL context sharing (Compatibility renderer, Windows and Linux)
+///  - GLReadbackBackend: OpenGL and a copy through the CPU (all renderers, Windows and Linux)
 /// </summary>
 internal interface INoesisRenderBackend : IDisposable
 {
@@ -20,8 +20,8 @@ internal interface INoesisRenderBackend : IDisposable
     void Resize(int width, int height);
 
     /// <summary>
-    /// Makes this backend's OpenGL context current, if it has one. Every call to a Noesis renderer needs it, and so does View.Update(): both can
-    /// release textures, and OpenGL deletes those in whatever context is current. In the wrong one that would delete Godot's textures.
+    /// Makes this backend's OpenGL context current, if it has one. Every call to a Noesis renderer needs it: Noesis can release textures in all
+    /// of them, and OpenGL deletes those in whatever context is current. In the wrong one that would delete Godot's textures.
     /// </summary>
     void BeginContext();
 
@@ -30,6 +30,9 @@ internal interface INoesisRenderBackend : IDisposable
 
     /// <summary>The rendered frame. It stays the same object when the size changes.</summary>
     Godot.Texture2D Texture { get; }
+
+    /// <summary>Calls View.Update() with the right OpenGL context. Event handlers run in there, and Noesis can release textures.</summary>
+    void Update(Noesis.View view, double time);
 
     /// <summary>False when drawing now would be useless, for example because Godot has not shown the previous frame yet.</summary>
     bool CanDraw { get; }

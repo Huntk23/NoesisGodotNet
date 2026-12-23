@@ -162,36 +162,40 @@ public sealed class NoesisViewHost : IDisposable
         }
 
         Noesis.View view = View;
-        INoesisRenderBackend backend = _backend;
-        bool draw = false;
-        backend.BeginContext();
+        _backend.Update(view, (Time.GetTicksMsec() - _startTicksMs) / 1000.0);
+        if (view == View) // an event handler in the UI can close or reload the view
+        {
+            DrawChanges();
+        }
+
+        return Texture != null;
+    }
+
+    private void DrawChanges()
+    {
+        bool draw;
+        _backend.BeginContext();
         try
         {
-            view.Update((Time.GetTicksMsec() - _startTicksMs) / 1000.0);
-            if (view == View) // an event handler in the UI can close or reload the view
+            _hasChanges |= View.Renderer.UpdateRenderTree();
+            draw = _hasChanges && _backend.CanDraw;
+            if (draw)
             {
-                _hasChanges |= view.Renderer.UpdateRenderTree();
-                draw = _hasChanges && backend.CanDraw;
-                if (draw)
-                {
-                    backend.Draw(view.Renderer);
-                }
+                _backend.Draw(View.Renderer);
             }
         }
         finally
         {
-            backend.EndContext();
+            _backend.EndContext();
         }
 
         if (draw)
         {
-            backend.Publish();
-            Texture = backend.Texture;
+            _backend.Publish();
+            Texture = _backend.Texture;
             _hasChanges = false;
             DrawnFrames++;
         }
-
-        return Texture != null;
     }
 
     /// <summary>Draws the next frame even when Noesis reports no changes.</summary>

@@ -11,6 +11,11 @@ namespace NoesisGodot;
 /// </summary>
 internal abstract class GLContext
 {
+    /// <summary>
+    /// Whether this context and Godot's one have the same textures and buffers. Framebuffers and vertex arrays belong to one context even then.
+    /// </summary>
+    public bool IsSharedWithGodot { get; protected init; }
+
     public GLFunctions Functions { get; private set; }
 
     public Noesis.RenderDeviceGL Device { get; private set; }

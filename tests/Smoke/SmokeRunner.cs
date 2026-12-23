@@ -35,6 +35,7 @@ public partial class SmokeRunner : TestScene
         Require(view.Texture != null, "Initial frame did not produce a Godot texture.");
         RequireTextureSize(view, InitialSize, "initial render");
         RequireReadyRenderingStatus(view, "initial render");
+        RequireIntendedTransferMode(view);
         NoesisRenderBackendKind selectedBackend = view.RenderingStatus.Backend;
         NoesisRenderTransferMode selectedTransferMode = view.RenderingStatus.TransferMode;
 
@@ -61,6 +62,7 @@ public partial class SmokeRunner : TestScene
         {
             await CheckChangesWhileMinimizedAsync(view);
             await CheckLowProcessorModeAsync(view);
+            await CheckTexturesFromEventHandlerAsync(view);
         }
 
         RemoveChild(view);
@@ -110,7 +112,7 @@ public partial class SmokeRunner : TestScene
         }
 
         RenderingServer.RenderLoopEnabled = true;
-        await WaitForFrames(3);
+        Require(await WaitForDrawnFrames(3), "Godot did not draw again.");
         float alpha = view.Texture.GetImage().GetPixel(20, 20).A;
         Require(Mathf.IsEqualApprox(alpha, 1f), $"A change in a minimized window was lost: the opacity is {alpha} instead of 1.");
     }
@@ -120,12 +122,42 @@ public partial class SmokeRunner : TestScene
     {
         OS.LowProcessorUsageMode = true;
         await WaitForFrames(20);
-        int drawnFrames = Engine.GetFramesDrawn();
         view.Root.Opacity = 0.5f;
         view.RequestRedraw();
-        await WaitForFrames(3);
-        Require(Engine.GetFramesDrawn() > drawnFrames, "In low processor mode, a change of the UI did not reach the screen.");
+        Require(await WaitForDrawnFrames(1), "In low processor mode, a change of the UI did not reach the screen.");
         OS.LowProcessorUsageMode = false;
+    }
+
+    /// <summary>
+    /// Event handlers of the UI can create textures and viewports for the game, for example to show a character in a menu. Some run in the
+    /// middle of the update.
+    /// </summary>
+    private async Task CheckTexturesFromEventHandlerAsync(NoesisView view)
+    {
+        ImageTexture picture = null;
+        SubViewport viewport = null;
+        view.View.Rendering += CreateTextures;
+        view.RequestRedraw();
+        await WaitForFrames(1);
+        Require(await WaitForDrawnFrames(3), "Godot did not draw the viewport.");
+
+        Require(picture != null, "The event handler did not run.");
+        Color color = picture.GetImage().GetPixel(8, 8);
+        Require(color == Colors.Red, $"A texture from an event handler has the color {color} instead of red.");
+        color = viewport.GetTexture().GetImage().GetPixel(8, 8);
+        Require(color == Colors.Blue, $"A viewport from an event handler has the color {color} instead of blue.");
+        viewport.Free();
+
+        void CreateTextures(object sender, Noesis.EventArgs e)
+        {
+            view.View.Rendering -= CreateTextures;
+            var image = Image.CreateEmpty(16, 16, false, Image.Format.Rgba8);
+            image.Fill(Colors.Red);
+            picture = ImageTexture.CreateFromImage(image);
+            viewport = new SubViewport { Size = new Vector2I(16, 16), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+            viewport.AddChild(new ColorRect { Size = new Vector2(16, 16), Color = Colors.Blue });
+            AddChild(viewport);
+        }
     }
 
     /// <summary>Closing a view must not touch the GPU resources of the views that stay open.</summary>
@@ -175,6 +207,14 @@ public partial class SmokeRunner : TestScene
         Require(status.IsZeroCopy == (status.TransferMode == NoesisRenderTransferMode.ZeroCopy), $"{operation} reported inconsistent zero-copy state.");
         Require(!string.IsNullOrWhiteSpace(status.BackendName), $"{operation} did not report a backend name.");
         Require(!string.IsNullOrWhiteSpace(status.ToString()), $"{operation} produced an empty rendering summary.");
+    }
+
+    /// <summary>A view that uses the fallback without need still looks right, so nobody would notice.</summary>
+    private static void RequireIntendedTransferMode(NoesisView view)
+    {
+        bool canShare = RenderingServer.GetRenderingDevice() != null || RenderingServer.GetCurrentRenderingDriverName() == "opengl3";
+        NoesisRenderTransferMode intended = ZeroCopy && canShare ? NoesisRenderTransferMode.ZeroCopy : NoesisRenderTransferMode.CpuReadback;
+        Require(view.RenderingStatus.TransferMode == intended, $"The view should use {intended}: {view.RenderingStatus}");
     }
 
     private static void RequireRenderingStatusUnchanged(NoesisView view, NoesisRenderBackendKind expectedBackend, NoesisRenderTransferMode expectedTransferMode, string operation)

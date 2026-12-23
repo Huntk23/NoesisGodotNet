@@ -1,6 +1,5 @@
 using System;
 using System.Runtime.InteropServices;
-using Godot;
 
 namespace NoesisGodot;
 
@@ -11,7 +10,6 @@ namespace NoesisGodot;
 internal sealed class WglContext : GLContext
 {
     private static WglContext _isolated;
-    private static WglContext _sharedWithGodot;
 
     private readonly IntPtr _hwnd;
     private readonly IntPtr _hdc;
@@ -24,19 +22,12 @@ internal sealed class WglContext : GLContext
     /// <summary>A context of its own, usable under every Godot renderer.</summary>
     public static WglContext GetIsolated() => _isolated ??= new WglContext(IntPtr.Zero);
 
-    /// <summary>A context that can use the textures of <see cref="GodotContext"/>, which must not be 0.</summary>
-    public static WglContext GetSharedWithGodot() => _sharedWithGodot ??= new WglContext(GodotContext);
-
-    /// <summary>
-    /// The context that Godot draws with, or 0 when it uses another graphics API or another thread. This is not always the current one: when a UI
-    /// event opens a view, that is ours.
-    /// </summary>
-    public static IntPtr GodotContext => RenderingServer.GetCurrentRenderingDriverName() == "opengl3" && RenderingServer.IsOnRenderThread()
-        ? (IntPtr) DisplayServer.WindowGetNativeHandle(DisplayServer.HandleType.OpenglContext)
-        : IntPtr.Zero;
+    public static WglContext CreateSharedWithGodot() => new(GodotGL.Context);
 
     private WglContext(IntPtr shareWith)
     {
+        IsSharedWithGodot = shareWith != IntPtr.Zero;
+
         // Hidden window purely to own a DC for our context. "STATIC" is a predefined class, so no RegisterClass dance is needed.
         _hwnd = CreateWindowExW(0, "STATIC", "NoesisGL", WS_POPUP, 0, 0, 4, 4, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         if (_hwnd == IntPtr.Zero)

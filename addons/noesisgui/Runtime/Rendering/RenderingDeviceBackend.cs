@@ -40,6 +40,8 @@ internal sealed class RenderingDeviceBackend : INoesisRenderBackend
     {
     }
 
+    public void Update(Noesis.View view, double time) => view.Update(time);
+
     public void Draw(Noesis.Renderer renderer)
     {
         _lastFrame = Engine.GetFramesDrawn();

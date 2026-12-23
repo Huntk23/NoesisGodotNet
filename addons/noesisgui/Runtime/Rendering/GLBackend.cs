@@ -3,7 +3,7 @@ using Godot;
 
 namespace NoesisGodot;
 
-/// <summary>The part all OpenGL backends have in common: drawing a view into a framebuffer of a shared private context.</summary>
+/// <summary>The part all OpenGL backends have in common: drawing a view into a framebuffer of our own OpenGL context.</summary>
 internal abstract class GLBackend : INoesisRenderBackend
 {
     private GLContext _context;
@@ -48,6 +48,28 @@ internal abstract class GLBackend : INoesisRenderBackend
 
     public void EndContext() => _context.End();
 
+    public void Update(Noesis.View view, double time)
+    {
+        if (_context.IsSharedWithGodot)
+        {
+            // Event handlers may create textures, meshes and viewports for the game, and Godot's context has to be current for that. It is also
+            // fine for the textures that Noesis deletes, because both contexts have the same ones.
+            view.Update(time);
+            return;
+        }
+
+        // Godot does not use this kind of OpenGL, so event handlers do not mind.
+        BeginContext();
+        try
+        {
+            view.Update(time);
+        }
+        finally
+        {
+            EndContext();
+        }
+    }
+
     public bool CanDraw => _target != null;
 
     public void Draw(Noesis.Renderer renderer)
@@ -74,7 +96,10 @@ internal abstract class GLBackend : INoesisRenderBackend
 
     protected abstract GLContext GetContext();
 
-    /// <summary>Creates the output for the given size. Returns the GL texture to draw into, or 0 to draw into a renderbuffer.</summary>
+    /// <summary>
+    /// Creates the output for the given size, while Godot's context is current. Returns the GL texture to draw into, or 0 to draw into a
+    /// renderbuffer.
+    /// </summary>
     protected abstract uint CreateOutput(int width, int height);
 
     /// <summary>Called after drawing, with the context still current.</summary>
@@ -82,10 +107,10 @@ internal abstract class GLBackend : INoesisRenderBackend
 
     private void CreateTarget()
     {
+        uint texture = CreateOutput(_width, _height);
         BeginContext();
         try
         {
-            uint texture = CreateOutput(_width, _height);
             _target = new GLRenderTarget(_context.Functions, _width, _height, texture);
         }
         finally

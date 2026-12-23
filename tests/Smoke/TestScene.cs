@@ -17,9 +17,15 @@ public abstract partial class TestScene : Node
 {
     private readonly List<string> _failures = [];
 
+    /// <summary>The arguments "-- --zero-copy=off" test the copy through the CPU, which is otherwise only the fallback.</summary>
+    protected static bool ZeroCopy { get; } = !OS.GetCmdlineUserArgs().Contains("--zero-copy=off");
+
     protected abstract string Title { get; }
 
     protected abstract Task RunAsync();
+
+    // Runs before the views of the scene start.
+    public override void _EnterTree() => ProjectSettings.SetSetting("noesis_gui/rendering/zero_copy", ZeroCopy);
 
     public override async void _Ready()
     {
@@ -73,6 +79,22 @@ public abstract partial class TestScene : Node
         {
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         }
+    }
+
+    /// <summary>
+    /// Waits until Godot has drawn this many frames, and returns false when that does not happen within 5 seconds. Not every process frame draws
+    /// one: on Wayland, Godot waits until the compositor wants a new picture.
+    /// </summary>
+    protected async Task<bool> WaitForDrawnFrames(int count)
+    {
+        int lastFrame = Engine.GetFramesDrawn() + count;
+        ulong timeLimit = Time.GetTicksMsec() + 5000;
+        while (Engine.GetFramesDrawn() < lastFrame && Time.GetTicksMsec() < timeLimit)
+        {
+            await WaitForFrames(1);
+        }
+
+        return Engine.GetFramesDrawn() >= lastFrame;
     }
 
     private sealed partial class ErrorLog : Logger
