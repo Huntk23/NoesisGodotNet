@@ -54,4 +54,16 @@ public sealed class GodotResourceUtilTests
     {
         Assert.Equal(expected, GodotResourceUtil.IsResPath(path!));
     }
+
+    [Theory]
+    [InlineData("res://UI/Images/logo.png", "res://UI", true)]
+    [InlineData("res://UI/logo.png", "res://UI/", true)]
+    [InlineData("res://ui/logo.png", "res://UI", true)]
+    [InlineData("res://Art/logo.png", "res://", true)]
+    [InlineData("res://UIKit/logo.png", "res://UI", false)]
+    [InlineData("res://Art/UI/logo.png", "res://UI", false)]
+    public void IsInFolder_ComparesWholeFolderNames(string path, string folder, bool expected)
+    {
+        Assert.Equal(expected, GodotResourceUtil.IsInFolder(path, folder));
+    }
 }

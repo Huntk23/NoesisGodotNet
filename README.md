@@ -106,10 +106,11 @@ view models; invalid saves keep the last valid view and display the parse error.
 
 ## Assets and exports
 
-- Keep XAML, fonts, and XAML-referenced images under `noesis_gui/resources/root`.
-- The importer includes `.xaml` resources in exports automatically.
-- Add raw fonts and images to the export preset's **non-resource include filter** because Godot would otherwise ship
-  only its imported formats. For example: `*.ttf,UI/Images/*`.
+- Keep XAML, fonts, and XAML-referenced images under `noesis_gui/resources/root`. The plugin includes them in exports
+  automatically.
+- Noesis needs the original files of fonts and images, so exports contain them next to the versions that Godot imported.
+  Set a file that only the UI uses to **Keep File (exported as is)** in the Import dock to export it just once. This also
+  works for files outside that folder.
 - Reference fonts by family, for example `FontFamily="./#Orbitron"`.
 - The Noesis Inspector can connect to debug builds only. Release exports do not open its network port.
 

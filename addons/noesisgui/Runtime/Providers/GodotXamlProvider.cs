@@ -95,6 +95,10 @@ public static class GodotResourceUtil
     public static bool IsResPath(string path) =>
         path?.StartsWith(ResPrefix, StringComparison.OrdinalIgnoreCase) == true;
 
+    /// <summary>Whether a file is in a folder or in one of its subfolders.</summary>
+    public static bool IsInFolder(string path, string folder) =>
+        NormalizePath(path).StartsWith(NormalizePath(folder).TrimEnd('/') + '/', StringComparison.OrdinalIgnoreCase);
+
     public static string JoinPath(string basePath, string relativePath)
     {
         basePath = NormalizePath(basePath);
