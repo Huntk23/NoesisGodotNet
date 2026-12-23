@@ -387,7 +387,9 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
 
         if (_surface == null && _vertices.Length > MaxPendingUpdates)
         {
-            Submit(); // for example, a video that plays while its view is not drawn
+            // For example, a video that plays while its view is not drawn.
+            Submit();
+            _usedGeometry--; // the next submission uses the same buffers: in a minimized window no new frame begins, and they would pile up
         }
     }
 
