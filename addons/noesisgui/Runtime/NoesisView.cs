@@ -23,8 +23,17 @@ public partial class NoesisView : TextureRect
     [Export]
     public bool AlwaysRender { get; set; } = true;
 
+    /// <summary>
+    /// Let this view take keyboard and gamepad focus. Turn it off for a HUD that only shows information or only uses the mouse. (FocusMode
+    /// "None" and MouseFilter "Pass" are the TextureRect defaults, so Godot does not save them in scenes; set them from code if you need them.)
+    /// </summary>
+    [Export]
+    public bool Focusable { get; set; } = true;
+
     private readonly NoesisViewHost _host = new();
+    private readonly NoesisKeyRouter _keys = new();
     private bool _redrawRequested = true;
+    private float _scale = 1f;
     private Label _errorOverlay;
 
     /// <summary>WPF-style DataContext for the root element. Accepts any CLR object (INotifyPropertyChanged recommended).
@@ -46,40 +55,75 @@ public partial class NoesisView : TextureRect
 
     internal NoesisViewHost Host => _host;
 
-    public override void _Ready()
+    public NoesisView()
     {
+        // Defaults for what the scene left untouched. Its own values are already set when the script is attached, so keep those.
         // Godot composites this texture; Noesis outputs premultiplied alpha.
-        Material = new CanvasItemMaterial
+        Material ??= new CanvasItemMaterial
         {
             BlendMode = CanvasItemMaterial.BlendModeEnum.PremultAlpha
         };
+
+        if (FocusMode == FocusModeEnum.None)
+        {
+            FocusMode = FocusModeEnum.All;
+        }
+
+        if (MouseFilter == MouseFilterEnum.Pass)
+        {
+            MouseFilter = MouseFilterEnum.Stop;
+        }
+    }
+
+    public override void _Ready()
+    {
+        // The frame is rendered at this control's size on screen, so it always has to fill the control.
         StretchMode = StretchModeEnum.Scale;
         // Default KeepSize would make the frame texture dictate our minimum size, fighting container layout on every resize.
         ExpandMode = ExpandModeEnum.IgnoreSize;
-        FocusMode = FocusModeEnum.All;
-        MouseFilter = MouseFilterEnum.Stop;
+        if (!Focusable)
+        {
+            FocusMode = FocusModeEnum.None;
+        }
 
-        if (!_host.Init(Xaml, (Vector2I) Size, Name))
+        Resized += UpdateSurface;
+        // Activation drives focus visuals (caret blink, active selection).
+        // Tied to Godot focus so exactly one view shows a caret at a time.
+        FocusEntered += _host.Activate;
+        FocusExited += _host.Deactivate;
+        MouseExited += OnMouseExited;
+        _host.CursorChanged += shape => MouseDefaultCursorShape = shape;
+        _host.ReloadFailed += ShowReloadError;
+        _host.ReloadSucceeded += HideReloadError;
+
+        StartView();
+    }
+
+    public override void _EnterTree()
+    {
+        // _Ready runs only once, so load the view again when the node comes back into the tree.
+        if (IsNodeReady())
+        {
+            StartView();
+        }
+    }
+
+    private void StartView()
+    {
+        _scale = GetPixelScale();
+        if (!_host.Init(Xaml, ToPixels(Size), Name, _scale))
         {
             return;
         }
 
         // GL-backed outputs use bottom-up row order; flip while sampling instead of copying rows on the CPU.
         FlipV = _host.OutputIsFlipped;
-
-        Resized += OnResized;
-        // Activation drives focus visuals (caret blink, active selection).
-        // Tied to Godot focus so exactly one view shows a caret at a time.
-        FocusEntered += _host.Activate;
-        FocusExited += _host.Deactivate;
         if (HasFocus())
         {
             _host.Activate();
         }
 
-        _host.CursorChanged += shape => MouseDefaultCursorShape = shape;
-        _host.ReloadFailed += ShowReloadError;
-        _host.ReloadSucceeded += HideReloadError;
+        _redrawRequested = true;
     }
 
     private void ShowReloadError(string message)
@@ -128,6 +172,11 @@ public partial class NoesisView : TextureRect
 
         NoesisHotReload.Pump(); // no-op outside editor runs
 
+        if (!Mathf.IsEqualApprox(GetPixelScale(), _scale))
+        {
+            UpdateSurface();
+        }
+
         if (!AlwaysRender && !_redrawRequested)
         {
             return; // time is absolute (since _Ready), so animations stay coherent on resume
@@ -169,38 +218,30 @@ public partial class NoesisView : TextureRect
             return;
         }
 
-        bool handled = NoesisInputMapper.Forward(_host.View, @event, this);
+        // Gamepad events come through here as well, before Godot moves the focus to a neighbouring control.
+        bool handled = _keys.Forward(_host.View, @event) || NoesisInputMapper.Forward(_host.View, @event, _scale);
+        _redrawRequested = true;
         if (handled)
         {
-            _redrawRequested = true;
             AcceptEvent();
         }
 
-        if (@event is InputEventMouseButton { Pressed: true })
+        if (@event is InputEventMouseButton { Pressed: true } && FocusMode != FocusModeEnum.None)
         {
             GrabFocus(); // route subsequent keyboard input here
         }
     }
 
-    /// <summary>Gamepad navigation for the focused view (joypad events don't route through _GuiInput).</summary>
-    public override void _UnhandledInput(InputEvent @event)
+    /// <summary>Lets the mouse through where the UI is empty, so controls behind the view and the game receive those clicks.</summary>
+    public override bool _HasPoint(Vector2 point) => new Rect2(Vector2.Zero, Size).HasPoint(point) && _host.WantsMouseAt(point);
+
+    private void OnMouseExited()
     {
-        if (!HasFocus() || !_host.IsValid || @event is not InputEventJoypadButton joy)
+        // While a button is held, the UI may be dragging and still receives the pointer.
+        if (_host.IsValid && Input.GetMouseButtonMask() == 0)
         {
-            return;
-        }
-
-        Noesis.Key key = NoesisInputMapper.MapJoyButton(joy.ButtonIndex);
-        if (key == Noesis.Key.None)
-        {
-            return;
-        }
-
-        bool handled = joy.Pressed ? _host.View.KeyDown(key) : _host.View.KeyUp(key);
-        if (handled)
-        {
+            NoesisInputMapper.MouseLeave(_host.View);
             _redrawRequested = true;
-            GetViewport().SetInputAsHandled();
         }
     }
 
@@ -208,15 +249,30 @@ public partial class NoesisView : TextureRect
 
     #region Lifecycle
 
-    private void OnResized()
+    /// <summary>Keeps the surface at the size this control has on screen.</summary>
+    private void UpdateSurface()
     {
-        _host.Resize((Vector2I) Size);
-        _redrawRequested = true;
+        _scale = GetPixelScale();
+        if (_host.Resize(ToPixels(Size), _scale))
+        {
+            _redrawRequested = true;
+        }
     }
+
+    /// <summary>Screen pixels per canvas unit, from the window's stretch settings. Rendering at this scale keeps the UI sharp.</summary>
+    private float GetPixelScale()
+    {
+        Vector2 stretch = GetViewport().GetStretchTransform().Scale;
+        float scale = Mathf.Max(stretch.X, stretch.Y);
+        return scale > 0f ? scale : 1f;
+    }
+
+    private Vector2I ToPixels(Vector2 size) => (Vector2I) (size * _scale).Round();
 
     public override void _ExitTree()
     {
         _host.Dispose();
+        _keys.Reset();
         Texture = null;
     }
 

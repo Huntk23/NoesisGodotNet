@@ -40,9 +40,9 @@
         <Content Include="README.md"/>
     </ItemGroup>
 
-    <!-- Tests live below the Godot project root, so keep them out of export assemblies. The engine smoke runner is Debug-only. -->
+    <!-- Tests live below the Godot project root, so keep them out of export assemblies. The engine smoke runners are Debug-only. -->
     <ItemGroup>
         <Compile Remove="tests\**\*.cs"/>
-        <Compile Include="tests\Smoke\SmokeRunner.cs" Condition="'$(Configuration)' == 'Debug'"/>
+        <Compile Include="tests\Smoke\*.cs" Condition="'$(Configuration)' == 'Debug'"/>
     </ItemGroup>
 </Project>

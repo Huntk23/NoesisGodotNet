@@ -31,6 +31,7 @@ public sealed class NoesisViewHost : IDisposable
 
     private INoesisRenderBackend _backend;
     private Vector2I _size;
+    private float _scale = 1f;
     private ulong _startTicksMs;
     private object _viewModel;
     private string _ownerName = "";
@@ -64,8 +65,12 @@ public sealed class NoesisViewHost : IDisposable
 
     internal void NotifyReloadFailed(string message) => ReloadFailed?.Invoke(message);
 
-    public bool Init(string xaml, Vector2I size, string ownerName)
+    /// <summary>Loads the XAML and creates the view.</summary>
+    /// <param name="size">Surface size in pixels.</param>
+    /// <param name="scale">Surface pixels per UI unit. The UI is laid out in size / scale units.</param>
+    public bool Init(string xaml, Vector2I size, string ownerName, float scale = 1f)
     {
+        _scale = scale;
         RenderingStatus = NoesisRenderingStatus.NotInitialized;
         _ownerName = ownerName;
         Xaml = xaml ?? "";
@@ -101,8 +106,7 @@ public sealed class NoesisViewHost : IDisposable
         bool rendererInitialized = false;
         try
         {
-            view = Noesis.GUI.CreateView(root);
-            view.SetSize(_size.X, _size.Y);
+            view = CreateView(root);
             bool wantZeroCopy = NoesisServer.GetSettingBool("noesis_gui/rendering/zero_copy", true);
             NoesisRenderBackendResult backendResult = NoesisRenderBackendFactory.Create(_size.X, _size.Y, _ownerName, wantZeroCopy);
             RenderingStatus = backendResult.Status;
@@ -170,10 +174,24 @@ public sealed class NoesisViewHost : IDisposable
     /// <summary>Draws the next frame even when Noesis reports no changes.</summary>
     public void InvalidateFrame() => _renderRequired = true;
 
-    public void Resize(Vector2I size)
+    /// <summary>Changes the surface size and scale (see Init). Returns false if both stay the same.</summary>
+    public bool Resize(Vector2I size, float scale = 1f)
     {
         size = Clamp(size);
-        if (!IsValid || size == _size)
+        if (!IsValid || (size == _size && Mathf.IsEqualApprox(scale, _scale)))
+        {
+            return false;
+        }
+
+        _scale = scale;
+        View.SetScale(_scale);
+        ResizeSurface(size);
+        return true;
+    }
+
+    private void ResizeSurface(Vector2I size)
+    {
+        if (size == _size)
         {
             return;
         }
@@ -182,6 +200,27 @@ public sealed class NoesisViewHost : IDisposable
         View.SetSize(_size.X, _size.Y);
         _backend.Resize(_size.X, _size.Y);
         _renderRequired = true;
+    }
+
+    /// <summary>
+    /// Whether the UI wants the mouse at this point (in UI units). Areas without a hit-testable element do not, unless an element holds the
+    /// mouse: a drag, or an open menu or drop-down that closes when something else is clicked.
+    /// </summary>
+    public bool WantsMouseAt(Vector2 point)
+    {
+        if (!IsValid)
+        {
+            return false;
+        }
+
+        if (Root.Mouse.Captured != null)
+        {
+            return true;
+        }
+
+        // Popups are not children of Root, so start at the topmost visual.
+        var top = (Noesis.Visual) Noesis.VisualTreeHelper.GetRoot(Root);
+        return Noesis.VisualTreeHelper.HitTest(top, new Noesis.Point(point.X, point.Y)).VisualHit != null;
     }
 
     /// <summary>Activation drives focus visuals (caret blink, active selection).</summary>
@@ -216,8 +255,7 @@ public sealed class NoesisViewHost : IDisposable
                 newRoot.DataContext = _viewModel;
             }
 
-            newView = Noesis.GUI.CreateView(newRoot);
-            newView.SetSize(_size.X, _size.Y);
+            newView = CreateView(newRoot);
             InitializeRenderer(newView, _backend);
             rendererInitialized = true;
             if (_isActive)
@@ -255,6 +293,14 @@ public sealed class NoesisViewHost : IDisposable
         Texture = null;
         _isActive = false;
         RenderingStatus = NoesisRenderingStatus.NotInitialized;
+    }
+
+    private Noesis.View CreateView(Noesis.FrameworkElement root)
+    {
+        Noesis.View view = Noesis.GUI.CreateView(root);
+        view.SetScale(_scale);
+        view.SetSize(_size.X, _size.Y);
+        return view;
     }
 
     private static void InitializeRenderer(Noesis.View view, INoesisRenderBackend backend)

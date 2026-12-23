@@ -1,0 +1,14 @@
+[remap]
+
+importer="noesisgodot.xaml"
+type="Resource"
+uid="uid://cjfm3fepqt3kr"
+path="res://.godot/imported/ViewInput.xaml-ef6f323c559443a3e520b6e0db8e57da.res"
+
+[deps]
+
+source_file="res://tests/Smoke/UI/ViewInput.xaml"
+dest_files=["res://.godot/imported/ViewInput.xaml-ef6f323c559443a3e520b6e0db8e57da.res"]
+
+[params]
+

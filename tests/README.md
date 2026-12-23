@@ -19,6 +19,12 @@ dotnet build NoesisGodot.csproj -c Debug
 godot --path . res://tests/Smoke/SmokeRunner.tscn
 ```
 
+`Smoke/ViewInputRunner.tscn` checks how a view shares mouse, keyboard and gamepad input with the game, how it follows the window scale, and that it survives leaving the scene tree. It prints `[NoesisGUI ViewInput] PASS` and uses the same exit codes:
+
+```shell
+godot --path . res://tests/Smoke/ViewInputRunner.tscn
+```
+
 The smoke test needs the platform's native Noesis runtime and a working GL/EGL context. `--headless` can be added on runners that provide a headless-capable graphics context; it is intentionally not part of the pure .NET CI job.
 
-The runner is compiled only in the normal `Debug` configuration and is excluded from `ExportDebug` and `ExportRelease` assemblies.
+The runners are compiled only in the normal `Debug` configuration and are excluded from `ExportDebug` and `ExportRelease` assemblies.

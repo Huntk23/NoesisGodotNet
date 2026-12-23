@@ -38,6 +38,7 @@ public partial class NoesisView3D : StaticBody3D
     private static NoesisView3D _keyboardOwner;
 
     private readonly NoesisViewHost _host = new();
+    private readonly NoesisKeyRouter _keys = new();
     private MeshInstance3D _meshInstance;
     private StandardMaterial3D _material;
     private Vector2I _pixelSize;
@@ -71,11 +72,6 @@ public partial class NoesisView3D : StaticBody3D
     {
         _pixelSize = new Vector2I(Mathf.Max((int) (PanelSize.X * PixelsPerMeter), 1), Mathf.Max((int) (PanelSize.Y * PixelsPerMeter), 1));
 
-        if (!_host.Init(Xaml, _pixelSize, Name))
-        {
-            return;
-        }
-
         _material = new StandardMaterial3D
         {
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
@@ -84,17 +80,11 @@ public partial class NoesisView3D : StaticBody3D
             CullMode = DoubleSided ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back,
         };
 
-        // GL-backed outputs use bottom-up row order; flip while sampling instead of copying rows on the CPU.
-        if (_host.OutputIsFlipped)
-        {
-            _material.Uv1Scale = new Vector3(1f, -1f, 1f);
-            _material.Uv1Offset = new Vector3(0f, 1f, 0f);
-        }
-
         _meshInstance = new MeshInstance3D
         {
             Mesh = new QuadMesh { Size = PanelSize },
             MaterialOverride = _material,
+            Visible = false,
         };
         AddChild(_meshInstance);
 
@@ -109,7 +99,7 @@ public partial class NoesisView3D : StaticBody3D
         // Cursor forwarding, scoped to hover (a 3D panel doesn't own a screen region the way a Control does, so we set the global cursor and reset
         // it when the mouse leaves the collider).
         MouseEntered += () => _hovered = true;
-        MouseExited += ResetCursor;
+        MouseExited += OnMouseExited;
         _host.CursorChanged += shape =>
         {
             if (_hovered)
@@ -117,6 +107,31 @@ public partial class NoesisView3D : StaticBody3D
                 Input.SetDefaultCursorShape((Input.CursorShape) (int) shape);
             }
         };
+
+        StartView();
+    }
+
+    public override void _EnterTree()
+    {
+        // _Ready runs only once, so load the view again when the node comes back into the tree.
+        if (IsNodeReady())
+        {
+            StartView();
+        }
+    }
+
+    private void StartView()
+    {
+        if (!_host.Init(Xaml, _pixelSize, Name))
+        {
+            return;
+        }
+
+        // GL-backed outputs use bottom-up row order; flip while sampling instead of copying rows on the CPU.
+        bool flipped = _host.OutputIsFlipped;
+        _material.Uv1Scale = new Vector3(1f, flipped ? -1f : 1f, 1f);
+        _material.Uv1Offset = new Vector3(0f, flipped ? 1f : 0f, 0f);
+        _meshInstance.Visible = false; // until there is a frame to show; without a texture the panel would be plain white
     }
 
     public override void _Process(double delta)
@@ -132,6 +147,7 @@ public partial class NoesisView3D : StaticBody3D
         if (_host.RenderFrame())
         {
             _material.AlbedoTexture = _host.Texture; // cheap if unchanged
+            _meshInstance.Visible = true;
         }
     }
 
@@ -153,14 +169,13 @@ public partial class NoesisView3D : StaticBody3D
                 break;
 
             case InputEventMouseButton button:
+                if (NoesisInputMapper.ForwardWheel(_host.View, button, px))
+                {
+                    break;
+                }
+
                 switch (button.ButtonIndex)
                 {
-                    case MouseButton.WheelUp when button.Pressed:
-                        _host.View.Scroll(px.X, px.Y, (int) (120 * (button.Factor > 0 ? button.Factor : 1f)));
-                        break;
-                    case MouseButton.WheelDown when button.Pressed:
-                        _host.View.Scroll(px.X, px.Y, -(int) (120 * (button.Factor > 0 ? button.Factor : 1f)));
-                        break;
                     case MouseButton.Left or MouseButton.Right or MouseButton.Middle:
                         CapturedMouseButtons capturedButton = ToCapturedButton(button.ButtonIndex);
                         Noesis.MouseButton nsButton = button.ButtonIndex switch
@@ -202,47 +217,7 @@ public partial class NoesisView3D : StaticBody3D
             return;
         }
 
-        bool handled = false;
-
-        switch (@event)
-        {
-            case InputEventKey key:
-            {
-                Noesis.Key nsKey = NoesisInputMapper.MapKey(key.Keycode);
-                if (key.Pressed)
-                {
-                    if (nsKey != Noesis.Key.None)
-                    {
-                        handled |= _host.View.KeyDown(nsKey);
-                    }
-
-                    if (key.Unicode != 0)
-                    {
-                        handled |= _host.View.Char((uint) key.Unicode);
-                    }
-                }
-                else if (nsKey != Noesis.Key.None)
-                {
-                    _host.View.KeyUp(nsKey);
-                    handled = true;
-                }
-
-                break;
-            }
-
-            case InputEventJoypadButton joy:
-            {
-                Noesis.Key nsKey = NoesisInputMapper.MapJoyButton(joy.ButtonIndex);
-                if (nsKey != Noesis.Key.None)
-                {
-                    handled = joy.Pressed ? _host.View.KeyDown(nsKey) : _host.View.KeyUp(nsKey);
-                }
-
-                break;
-            }
-        }
-
-        if (handled)
+        if (_keys.Forward(_host.View, @event))
         {
             GetViewport().SetInputAsHandled();
         }
@@ -300,6 +275,10 @@ public partial class NoesisView3D : StaticBody3D
 
         _host.View.MouseButtonUp(_lastPointerPosition.X, _lastPointerPosition.Y, noesisButton);
         _capturedMouseButtons &= ~captured;
+        if (_capturedMouseButtons == CapturedMouseButtons.None && !_hovered)
+        {
+            NoesisInputMapper.MouseLeave(_host.View); // the drag ended outside the panel
+        }
     }
 
     private void ReleaseAllCapturedButtons()
@@ -322,6 +301,17 @@ public partial class NoesisView3D : StaticBody3D
         _ => CapturedMouseButtons.Left,
     };
 
+    private void OnMouseExited()
+    {
+        // While a button is held, the UI may be dragging; it is released in _Process.
+        if (_host.IsValid && _capturedMouseButtons == CapturedMouseButtons.None)
+        {
+            NoesisInputMapper.MouseLeave(_host.View);
+        }
+
+        ResetCursor();
+    }
+
     private void ResetCursor()
     {
         if (_hovered)
@@ -341,5 +331,10 @@ public partial class NoesisView3D : StaticBody3D
         ResetCursor();
         ReleaseAllCapturedButtons();
         _host.Dispose();
+        _keys.Reset();
+        if (_material != null)
+        {
+            _material.AlbedoTexture = null;
+        }
     }
 }

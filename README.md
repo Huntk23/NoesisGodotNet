@@ -67,6 +67,16 @@ run in Noesis Studio and ordinary .NET tests.
 The default theme is `Theme/NoesisTheme.DarkBlue.xaml`. Change `noesis_gui/theme/xaml` to another embedded theme, your
 own resource dictionary, or an empty value to disable it.
 
+### Sharing input with the game
+
+- Clicks, touches and wheel input on empty areas go through the view, to the controls behind it and to `_UnhandledInput`.
+  As in WPF, an element without a `Background` is empty. Set `Background="Transparent"` to catch clicks there.
+- Keys and gamepad buttons that the UI does not use reach `_UnhandledInput`, even while a XAML control has the focus. Turn
+  off `Focusable` on the node for a HUD that should never take the keyboard.
+- The UI is rendered at the size it has on screen, so it stays sharp with the `canvas_items` stretch mode.
+- A view that leaves the scene tree frees its resources and loads its XAML again when it returns. It keeps its `ViewModel`,
+  but not state that exists only in the XAML controls, such as text typed into an unbound text box.
+
 ## Features and examples
 
 - [HelloNoesis](examples/HelloNoesis/) - basic XAML, MVVM binding, and commands
