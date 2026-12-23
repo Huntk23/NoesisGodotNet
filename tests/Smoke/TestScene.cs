@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Godot;
 
@@ -55,12 +56,17 @@ public abstract partial class TestScene : Node
         int exitCode = _failures.Count == 0 ? 0 : 1;
         if (DisplayServer.GetName() == "Wayland")
         {
-            // Godot 4.8 sometimes waits forever for its Wayland thread when it closes, even in an empty project.
-            System.Environment.Exit(exitCode);
+            // Godot 4.8 sometimes waits forever for its Wayland thread when it closes, even in an empty project. Environment.Exit is no way
+            // around that: with .NET 11 it crashes, because Godot still calls .NET while the process ends.
+            EndProcess(exitCode);
         }
 
         GetTree().Quit(exitCode);
     }
+
+    /// <summary>Ends the process at once, without the cleanup of Godot and .NET.</summary>
+    [DllImport("libc", EntryPoint = "_exit")]
+    private static extern void EndProcess(int exitCode);
 
     /// <summary>Records a failure and goes on.</summary>
     protected void Check(bool condition, string failure)

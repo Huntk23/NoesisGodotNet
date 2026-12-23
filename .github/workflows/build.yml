@@ -132,8 +132,10 @@ jobs:
             Windows) archive="${name}_win64";        program="$archive/${name}_win64_console.exe" ;;
             macOS)   archive="${name}_macos.arm64";  program="Godot_mono.app/Contents/MacOS/Godot" ;;
           esac
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/$archive.zip"
-          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o godot.zip "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/$archive.zip"
+          # The bash on Windows has no unzip.
+          if [ "$RUNNER_OS" = Windows ]; then 7z x godot.zip > /dev/null; else unzip -q godot.zip; fi
           echo "GODOT=$RUNNER_TEMP/$program" >> "$GITHUB_ENV"
 
       # The addon ships as source, so every project chooses its own version of Noesis.
