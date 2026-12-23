@@ -35,6 +35,7 @@ public partial class ViewInputRunner : TestScene
         await CreateViewAsync();
         await CheckMouseAsync();
         await CheckKeyboardAsync();
+        await CheckClipboardAsync();
         await CheckMissingReleaseAsync("The window lost the focus", () => _viewport.PropagateNotification((int) NotificationWMWindowFocusOut), () => { });
         await CheckMissingReleaseAsync("The game was paused", () => GetTree().Paused = true, () => GetTree().Paused = false);
         await CheckMissingReleaseAsync("The view was hidden", _view.Hide, _view.Show);
@@ -162,6 +163,42 @@ public partial class ViewInputRunner : TestScene
         Check(input.Text == "j" && seen == "", $"Typing in a text box gave '{input.Text}', and the game saw '{seen}'.");
         await TapAsync(Key.F8, 0);
         Check(_game.TakeKeys() == "F8 down, F8 up", "A function key did not reach the game while a text box had focus.");
+    }
+
+    /// <summary>Noesis has no clipboard on Linux, so the shortcuts in text boxes come from the addon there.</summary>
+    private async Task CheckClipboardAsync()
+    {
+        if (!OperatingSystem.IsLinux() || !DisplayServer.HasFeature(DisplayServer.Feature.Clipboard))
+        {
+            return;
+        }
+
+        string previous = DisplayServer.ClipboardGet();
+        DisplayServer.ClipboardSet("test");
+        if (DisplayServer.ClipboardGet() != "test")
+        {
+            GD.Print("[NoesisGUI ViewInput] The virtual display has no clipboard.");
+            return;
+        }
+
+        var input = Find<Noesis.TextBox>("Input");
+        input.Text = "some text";
+        input.Focus();
+        input.Select(5, 4);
+        await TapAsync(Key.C, 0, true);
+        Check(DisplayServer.ClipboardGet() == "text" && input.Text == "some text", $"Ctrl+C copied '{DisplayServer.ClipboardGet()}' and left '{input.Text}'.");
+        await TapAsync(Key.X, 0, true);
+        Check(DisplayServer.ClipboardGet() == "text" && input.Text == "some ", $"Ctrl+X copied '{DisplayServer.ClipboardGet()}' and left '{input.Text}'.");
+
+        DisplayServer.ClipboardSet("first line\r\nsecond line");
+        await TapAsync(Key.V, 0, true);
+        await TapAsync(Key.J, 'j');
+        Check(input.Text == "some first linej", $"Ctrl+V and another key gave '{input.Text}'.");
+
+        string seen = _game.TakeKeys();
+        Check(seen == "", $"The game saw keys that copied or pasted text: '{seen}'.");
+        input.Text = "";
+        DisplayServer.ClipboardSet(previous);
     }
 
     /// <summary>The view stops receiving input while a mouse button and keys are down, so it never sees their release.</summary>
@@ -367,10 +404,10 @@ public partial class ViewInputRunner : TestScene
         await WaitForFrames(1);
     }
 
-    private async Task TapAsync(Key key, uint unicode)
+    private async Task TapAsync(Key key, uint unicode, bool ctrl = false)
     {
-        Push(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = unicode, Pressed = true });
-        Push(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false });
+        Push(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = unicode, Pressed = true, CtrlPressed = ctrl });
+        Push(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false, CtrlPressed = ctrl });
         await WaitForFrames(1);
     }
 

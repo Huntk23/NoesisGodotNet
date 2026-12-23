@@ -93,6 +93,20 @@ public static class NoesisServer
             // routes it to its Godot node.
             Noesis.GUI.SetCursorCallback((view, cursor) => { NoesisHotReload.FindByView(view)?.NotifyCursor(NoesisInputMapper.MapCursor(cursor)); });
 
+            // Web and mail links in the UI open outside of the game. Any other kind of link could start a program, which matters when the UI shows
+            // text from other players.
+            Noesis.GUI.SetOpenUrlCallback(url =>
+            {
+                if (Uri.TryCreate(url, UriKind.Absolute, out Uri uri) && uri.Scheme is "http" or "https" or "mailto")
+                {
+                    OS.ShellOpen(uri.AbsoluteUri);
+                }
+                else
+                {
+                    GD.PushWarning($"[NoesisGUI] The link '{url}' was not opened. Only http, https and mailto links are.");
+                }
+            });
+
             // Theme: implicit styles/templates for all controls. Without one, untemplated controls render as Noesis's pink fallback.
             // Default is the official theme embedded in Noesis.GUI.Extensions; set the project setting to "" to opt out, or point it at your own
             // ResourceDictionary (res:// paths work through the providers). Read directly (not GetSetting): an explicit EMPTY value means

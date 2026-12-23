@@ -37,6 +37,12 @@ internal sealed class NoesisKeyRouter
                     return KeyUp(view, nsKey);
                 }
 
+                if (NoesisClipboard.HandleKey(view, key))
+                {
+                    _usedKeys.Add(nsKey);
+                    return true;
+                }
+
                 bool used = KeyDown(view, nsKey);
 
                 // Text input (TextBox etc.)

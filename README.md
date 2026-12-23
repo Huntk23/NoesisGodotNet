@@ -166,6 +166,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 - Testing on a real Mac
 - Custom pixel shaders
+- Input methods (IME), to type Chinese, Japanese and Korean in text boxes
 - Optional GDExtension core for non-.NET projects
 
 ## Licensing

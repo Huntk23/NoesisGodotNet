@@ -62,6 +62,8 @@ released on its own.
   the focus, the game is paused, or the view is hidden while they are down.
   Before, the UI took every key for Alt plus that key after an Alt+Tab
 - Added `Focusable`, for views that should never take the keyboard
+- Copy, cut and paste work in text boxes on Linux
+- Web and mail links in the UI open in the browser and the mail program
 - A view that is moved in the scene tree, or removed and added again, loads its
   XAML again instead of staying blank
 - `Material` set in the scene is no longer replaced
