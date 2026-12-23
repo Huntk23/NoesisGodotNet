@@ -34,6 +34,7 @@ public partial class SmokeRunner : TestScene
     {
         CheckPaths();
         await CheckEmptyViewAsync(); // first, because later views use the buffers of the ones before them
+        CheckImportedXaml();
 
         var view = new NoesisView
         {
@@ -111,6 +112,23 @@ public partial class SmokeRunner : TestScene
         await WaitForFrames(2);
         Require(view.Texture != null, "An empty UI did not produce a texture.");
         view.Free();
+    }
+
+    /// <summary>Exported games have only the imported XAML files. All of them must load, whenever the garbage collector runs.</summary>
+    private static void CheckImportedXaml()
+    {
+        const string folder = "res://tests/Smoke/UI";
+        string[] files = DirAccess.GetFilesAt(folder).Where(file => file.EndsWith(".xaml")).ToArray();
+        Require(files.Length > 1, $"There are {files.Length} XAML files in {folder}.");
+        var provider = new GodotXamlProvider();
+        for (var round = 1; round <= 20; round++)
+        {
+            foreach (string file in files)
+            {
+                Require(provider.OpenImported($"{folder}/{file}") is { Length: > 0 }, $"The imported {file} did not load in round {round}.");
+                GC.Collect();
+            }
+        }
     }
 
     /// <summary>A static UI must not be drawn again and again, and a change must still show up.</summary>

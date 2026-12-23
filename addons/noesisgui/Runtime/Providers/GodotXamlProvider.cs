@@ -20,6 +20,10 @@ public class GodotXamlProvider : Noesis.XamlProvider
 {
     private readonly Dictionary<string, HashSet<string>> _uris = new(StringComparer.OrdinalIgnoreCase); // what Noesis calls each file
 
+    // The files of an exported game stay loaded. Otherwise the garbage collector frees them on its own thread, and Godot sometimes fails to
+    // load a file at that moment ("Could not create C# script").
+    private readonly Dictionary<string, XamlFile> _importedFiles = [];
+
     public override Stream LoadXaml(System.Uri uri)
     {
         string resPath = GodotResourceUtil.ToResPath(uri);
@@ -34,9 +38,10 @@ public class GodotXamlProvider : Noesis.XamlProvider
             return GodotResourceUtil.OpenRead(resPath, "XAML");
         }
 
-        if (ResourceLoader.Exists(resPath) && ResourceLoader.Load(resPath) is XamlFile xamlFile)
+        Stream importedFile = OpenImported(resPath);
+        if (importedFile != null)
         {
-            return new MemoryStream(Encoding.UTF8.GetBytes(xamlFile.Source), writable: false);
+            return importedFile;
         }
 
         // Embedded official theme (Noesis.App.Theme assembly), e.g. "Theme/NoesisTheme.DarkBlue.xaml" and the dictionaries it merges.
@@ -48,6 +53,23 @@ public class GodotXamlProvider : Noesis.XamlProvider
 
         GD.PushWarning($"[NoesisGUI] XAML not found: {resPath}");
         return null;
+    }
+
+    /// <summary>Reads a file from the resource that exported games have instead of it. Returns null if there is none.</summary>
+    internal Stream OpenImported(string resPath)
+    {
+        if (!_importedFiles.TryGetValue(resPath, out XamlFile file))
+        {
+            file = ResourceLoader.Exists(resPath) ? ResourceLoader.Load(resPath) as XamlFile : null;
+            if (file == null)
+            {
+                return null;
+            }
+
+            _importedFiles[resPath] = file;
+        }
+
+        return new MemoryStream(Encoding.UTF8.GetBytes(file.Source), writable: false);
     }
 
     /// <summary>

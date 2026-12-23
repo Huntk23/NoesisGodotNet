@@ -95,6 +95,8 @@ released on its own.
   XAML file names them. Exported games could not find them, even with the include
   filter that the README suggested
 - The UI is also there when only selected scenes are exported
+- Fixed exported games that sometimes started without one of their pages. It
+  depended on when the garbage collector ran
 - Release exports no longer open the network port of the Noesis Inspector
 
 ### Project
