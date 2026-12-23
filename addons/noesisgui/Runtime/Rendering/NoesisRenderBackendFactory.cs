@@ -165,8 +165,8 @@ internal static class NoesisRenderBackendFactory
     {
         NoesisRenderBackendKind.SharedOpenGl => new SharedGLBackend(),
         NoesisRenderBackendKind.VulkanOpenGlInterop => new VkSharedGLBackend(),
-        NoesisRenderBackendKind.WindowsOpenGlReadback => new OffscreenGLBackend(),
-        NoesisRenderBackendKind.LinuxEglReadback => new EglOffscreenBackend(),
+        NoesisRenderBackendKind.WindowsOpenGlReadback => new GLReadbackBackend(WglContext.GetIsolated),
+        NoesisRenderBackendKind.LinuxEglReadback => new GLReadbackBackend(EglContext.Get),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown Noesis render backend."),
     };
 

@@ -69,6 +69,8 @@ public partial class SmokeRunner : Node
         RequireTextureSize(view, ResizedSize, "reload");
         RequireRenderingStatusUnchanged(view, selectedBackend, selectedTransferMode, "reload");
 
+        await CheckIdleFramesAsync(view);
+
         RemoveChild(view);
         Require(view.View == null, "Removing the node did not dispose its Noesis view.");
         Require(view.Root == null, "Removing the node did not release its XAML root.");
@@ -79,6 +81,60 @@ public partial class SmokeRunner : Node
 
         view.Free();
         Require(!IsInstanceValid(view), "Godot node was not freed.");
+
+        await CheckClosingOtherViewsAsync();
+    }
+
+    /// <summary>A static UI must not be drawn again and again, and a change must still show up.</summary>
+    private async Task CheckIdleFramesAsync(NoesisView view)
+    {
+        view.AlwaysRender = true;
+        await WaitForFrames(10); // let animations that start with the view finish
+
+        long drawnFrames = view.Host.DrawnFrames;
+        await WaitForFrames(10);
+        Require(view.Host.DrawnFrames == drawnFrames, $"A static view was drawn {view.Host.DrawnFrames - drawnFrames} times in 10 frames.");
+
+        view.Root.Opacity = 0.5f;
+        await WaitForFrames(2);
+        Require(view.Host.DrawnFrames > drawnFrames, "Changing the UI did not draw a new frame.");
+
+        drawnFrames = view.Host.DrawnFrames;
+        view.RequestRedraw();
+        await WaitForFrames(2);
+        Require(view.Host.DrawnFrames == drawnFrames + 1, "RequestRedraw() did not draw exactly one new frame.");
+    }
+
+    /// <summary>Closing a view must not touch the GPU resources of the views that stay open.</summary>
+    private async Task CheckClosingOtherViewsAsync()
+    {
+        NoesisView kept = AddView("KeptView");
+        await WaitForFrames(3);
+        byte[] expected = kept.Texture.GetImage().GetData();
+        Require(expected.AsSpan().ContainsAnyExcept((byte) 0), "The view that stays open is blank.");
+
+        for (var round = 1; round <= 5; round++)
+        {
+            NoesisView closed = AddView($"ClosedView{round}");
+            await WaitForFrames(2);
+            closed.Free();
+            // Noesis releases its native objects after .NET collected the managed ones that own them.
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+
+            kept.RequestRedraw();
+            await WaitForFrames(2);
+            Require(kept.Texture.GetImage().GetData().AsSpan().SequenceEqual(expected), $"Closing view {round} changed what another view shows.");
+        }
+
+        kept.Free();
+    }
+
+    private NoesisView AddView(string name)
+    {
+        var view = new NoesisView { Name = name, Xaml = "res://tests/Smoke/UI/Smoke.xaml", Size = InitialSize };
+        AddChild(view);
+        return view;
     }
 
     private async Task WaitForFrames(int count)

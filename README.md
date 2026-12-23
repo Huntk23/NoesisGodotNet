@@ -107,6 +107,8 @@ bool zeroCopy = view.RenderingStatus.IsZeroCopy;
 Readback uses a private GL context and uploads an `ImageTexture`, keeping Godot render state isolated. It works under
 both Forward+/Mobile and Compatibility renderers, at the cost of a GPU-to-CPU copy each rendered frame.
 
+A frame is rendered only when the UI changed, so a HUD or menu that stands still costs next to nothing.
+
 ## Run this repository
 
 Open the repository in Godot 4.8 .NET, build it, configure a license or evaluation mode, and run

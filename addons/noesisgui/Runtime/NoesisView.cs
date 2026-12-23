@@ -19,7 +19,7 @@ public partial class NoesisView : TextureRect
     [Export]
     public string Xaml { get; set; } = "";
 
-    /// <summary>Continuous redraw. Disable to render only when RequestRedraw() is called.</summary>
+    /// <summary>Update the UI every frame and draw it whenever it changed. Disable to update only when RequestRedraw() is called.</summary>
     [Export]
     public bool AlwaysRender { get; set; } = true;
 
@@ -43,6 +43,8 @@ public partial class NoesisView : TextureRect
 
     /// <summary>The selected render backend and why it was selected.</summary>
     public NoesisRenderingStatus RenderingStatus => _host.RenderingStatus;
+
+    internal NoesisViewHost Host => _host;
 
     public override void _Ready()
     {
@@ -139,8 +141,12 @@ public partial class NoesisView : TextureRect
         }
     }
 
-    /// <summary>Render one frame on the next _Process when AlwaysRender is off.</summary>
-    public void RequestRedraw() => _redrawRequested = true;
+    /// <summary>Render one frame on the next _Process, even when AlwaysRender is off or the UI did not change.</summary>
+    public void RequestRedraw()
+    {
+        _redrawRequested = true;
+        _host.InvalidateFrame();
+    }
 
     /// <summary>Reloads the XAML document and rebuilds the view, preserving the ViewModel.</summary>
     public void ReloadXaml()

@@ -7,8 +7,7 @@ namespace NoesisGodot;
 ///  - SharedGLBackend: zero-copy via GL context sharing (Windows, Compatibility renderer)
 ///  - VkSharedGLBackend: zero-copy via Vulkan external memory (Windows, Forward+/Mobile;
 ///    requires VK_KHR_external_memory_win32 on Godot's device — engine-gated today)
-///  - OffscreenGLBackend: private WGL context + CPU readback (Windows fallback)
-///  - EglOffscreenBackend: headless EGL pbuffer + CPU readback (Linux, all renderers)
+///  - GLReadbackBackend: private WGL (Windows) or EGL (Linux) context + CPU readback (all renderers)
 /// </summary>
 internal interface INoesisRenderBackend : IDisposable
 {
@@ -27,6 +26,12 @@ internal interface INoesisRenderBackend : IDisposable
     /// <summary>Restore the caller's GL context.</summary>
     void EndContext();
 
-    /// <summary>Ticks and renders the view; returns the output texture (instance may change on resize) or null if not ready.</summary>
-    Godot.Texture2D RenderFrame(Noesis.View view, double timeSeconds);
+    /// <summary>The rendered frame, or null before the first one. The instance may change on resize.</summary>
+    Godot.Texture2D Texture { get; }
+
+    /// <summary>
+    /// Ticks the view and draws it into <see cref="Texture"/>. Returns false without drawing when nothing changed since the last frame.
+    /// Pass <paramref name="forceRender"/> when the target or the view is new, because its content has to be drawn either way.
+    /// </summary>
+    bool RenderFrame(Noesis.View view, double timeSeconds, bool forceRender);
 }

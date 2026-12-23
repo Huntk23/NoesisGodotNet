@@ -18,6 +18,9 @@ public sealed class NoesisViewHost : IDisposable
     /// <summary>The rendered frame. The instance is replaced on resize — re-read after RenderFrame().</summary>
     public Texture2D Texture { get; private set; }
 
+    /// <summary>How many frames were drawn. It stands still while the UI does not change.</summary>
+    internal long DrawnFrames { get; private set; }
+
     /// <summary>True when the backend output is bottom-up; the displaying node compensates with FlipV or a UV transform.</summary>
     public bool OutputIsFlipped => _backend?.OutputIsFlipped ?? false;
 
@@ -32,6 +35,7 @@ public sealed class NoesisViewHost : IDisposable
     private object _viewModel;
     private string _ownerName = "";
     private bool _isActive;
+    private bool _renderRequired; // the target or the view is new, so draw even when Noesis reports no changes
 
     /// <summary>WPF-style DataContext for the root element. Can be set before Init.</summary>
     public object ViewModel
@@ -137,11 +141,12 @@ public sealed class NoesisViewHost : IDisposable
         View = view;
         _backend = backend;
         _startTicksMs = Time.GetTicksMsec();
+        _renderRequired = true;
         NoesisHotReload.Register(this);
         return true;
     }
 
-    /// <summary>Ticks and renders one frame into Texture. Returns false if not initialized.</summary>
+    /// <summary>Ticks the view and, when something changed, renders one frame into Texture. Returns false if there is no frame to show.</summary>
     public bool RenderFrame()
     {
         if (!IsValid)
@@ -150,15 +155,20 @@ public sealed class NoesisViewHost : IDisposable
         }
 
         double t = (Time.GetTicksMsec() - _startTicksMs) / 1000.0;
-        Texture2D frame = _backend.RenderFrame(View, t);
-        if (frame == null)
+        bool forceRender = _renderRequired;
+        _renderRequired = true; // stays set if the backend throws halfway through a frame
+        if (_backend.RenderFrame(View, t, forceRender))
         {
-            return false;
+            DrawnFrames++;
         }
 
-        Texture = frame;
-        return true;
+        Texture = _backend.Texture;
+        _renderRequired = Texture == null;
+        return Texture != null;
     }
+
+    /// <summary>Draws the next frame even when Noesis reports no changes.</summary>
+    public void InvalidateFrame() => _renderRequired = true;
 
     public void Resize(Vector2I size)
     {
@@ -171,6 +181,7 @@ public sealed class NoesisViewHost : IDisposable
         _size = size;
         View.SetSize(_size.X, _size.Y);
         _backend.Resize(_size.X, _size.Y);
+        _renderRequired = true;
     }
 
     /// <summary>Activation drives focus visuals (caret blink, active selection).</summary>
@@ -228,6 +239,7 @@ public sealed class NoesisViewHost : IDisposable
         Noesis.View previousView = View;
         Root = newRoot;
         View = newView;
+        _renderRequired = true;
         TryShutdownRenderer(previousView, _backend, "previous view shutdown after reload");
         ReloadSucceeded?.Invoke();
     }
