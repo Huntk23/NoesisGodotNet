@@ -112,11 +112,11 @@ view models; invalid saves keep the last valid view and display the parse error.
 
 ## Assets and exports
 
-- Keep XAML, fonts, and XAML-referenced images under `noesis_gui/resources/root`. The plugin includes them in exports
-  automatically.
+- The plugin exports all XAML files, the images and fonts under `noesis_gui/resources/root`, and those that a XAML file
+  names, wherever they are. This works with every export mode of Godot. An image outside that folder that only your code
+  names needs **Keep File (exported as is)** in the Import dock.
 - Noesis needs the original files of fonts and images, so exports contain them next to the versions that Godot imported.
-  Set a file that only the UI uses to **Keep File (exported as is)** in the Import dock to export it just once. This also
-  works for files outside that folder.
+  Set a file that only the UI uses to **Keep File (exported as is)** to export it just once.
 - Reference fonts by family, for example `FontFamily="./#Orbitron"`. Set `TextElement.FontFamily` on the root element to
   change the font of a whole page.
 - Characters that a font does not have, such as Chinese ones, come from the fonts of the player's system. Ship a font

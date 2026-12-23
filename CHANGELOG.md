@@ -91,8 +91,10 @@ released on its own.
 - The Noesis license is copied into exported games, and the export dialog warns
   when there is none. Environment variables and `override.cfg` used to work only
   in the editor, so exported games ran as a trial
-- Images and fonts in the UI folder are exported automatically. Exported games
-  could not find them, even with the include filter that the README suggested
+- Images and fonts are exported automatically when they are in the UI folder or a
+  XAML file names them. Exported games could not find them, even with the include
+  filter that the README suggested
+- The UI is also there when only selected scenes are exported
 - Release exports no longer open the network port of the Noesis Inspector
 
 ### Project

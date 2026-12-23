@@ -211,7 +211,8 @@ public static class GodotResourceUtil
     {
         if (!Godot.FileAccess.FileExists(resPath))
         {
-            GD.PushWarning($"[NoesisGUI] {kind} not found: {resPath}");
+            string hint = ResourceLoader.Exists(resPath) ? ". The game has only the version that Godot imported. Move the file to 'noesis_gui/resources/root', or set it to Keep File in the Import dock" : "";
+            GD.PushWarning($"[NoesisGUI] {kind} not found: {resPath}{hint}");
             return null; // Noesis treats null as "not found"
         }
 
