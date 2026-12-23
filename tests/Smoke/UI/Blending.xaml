@@ -1,0 +1,8 @@
+<!-- The left half has a half transparent color, and the right half is empty. -->
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+  <Grid.ColumnDefinitions>
+    <ColumnDefinition />
+    <ColumnDefinition />
+  </Grid.ColumnDefinitions>
+  <Rectangle Fill="#80FF4000" />
+</Grid>

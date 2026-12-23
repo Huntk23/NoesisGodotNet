@@ -40,7 +40,8 @@ public partial class NoesisView3D : StaticBody3D
     private readonly NoesisViewHost _host = new();
     private readonly NoesisKeyRouter _keys = new();
     private MeshInstance3D _meshInstance;
-    private StandardMaterial3D _material;
+    private ShaderMaterial _material;
+    private Texture2D _picture;
     private Vector2I _pixelSize;
     private Vector2I _lastPointerPosition;
     private CapturedMouseButtons _capturedMouseButtons;
@@ -72,13 +73,7 @@ public partial class NoesisView3D : StaticBody3D
     {
         _pixelSize = new Vector2I(Mathf.Max((int) (PanelSize.X * PixelsPerMeter), 1), Mathf.Max((int) (PanelSize.Y * PixelsPerMeter), 1));
 
-        _material = new StandardMaterial3D
-        {
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            BlendMode = BaseMaterial3D.BlendModeEnum.PremultAlpha, // Noesis outputs premultiplied
-            ShadingMode = Unshaded ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel,
-            CullMode = DoubleSided ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back,
-        };
+        _material = NoesisViewMaterial.CreateForPanel(Unshaded, DoubleSided);
 
         _meshInstance = new MeshInstance3D
         {
@@ -128,9 +123,7 @@ public partial class NoesisView3D : StaticBody3D
         }
 
         // GL-backed outputs use bottom-up row order; flip while sampling instead of copying rows on the CPU.
-        bool flipped = _host.OutputIsFlipped;
-        _material.Uv1Scale = new Vector3(1f, flipped ? -1f : 1f, 1f);
-        _material.Uv1Offset = new Vector3(0f, flipped ? 1f : 0f, 0f);
+        _material.SetShaderParameter(NoesisViewMaterial.Flipped, _host.OutputIsFlipped);
         _meshInstance.Visible = false; // until there is a frame to show; without a texture the panel would be plain white
     }
 
@@ -146,8 +139,17 @@ public partial class NoesisView3D : StaticBody3D
 
         if (_host.RenderFrame())
         {
-            _material.AlbedoTexture = _host.Texture; // cheap if unchanged
+            ShowPicture(_host.Texture);
             _meshInstance.Visible = true;
+        }
+    }
+
+    private void ShowPicture(Texture2D picture)
+    {
+        if (picture != _picture)
+        {
+            _picture = picture;
+            _material.SetShaderParameter(NoesisViewMaterial.Picture, picture);
         }
     }
 
@@ -352,7 +354,7 @@ public partial class NoesisView3D : StaticBody3D
         _keys.Reset();
         if (_material != null)
         {
-            _material.AlbedoTexture = null;
+            ShowPicture(null);
         }
     }
 }

@@ -31,6 +31,8 @@ public partial class NoesisView : TextureRect
 
     private readonly NoesisViewHost _host = new();
     private readonly NoesisKeyRouter _keys = new();
+    private readonly ShaderMaterial _material; // null when the scene has set another one
+    private bool _blendsLinearColors;
     private bool _redrawRequested = true;
     private float _scale = 1f;
     private Label _errorOverlay;
@@ -57,11 +59,7 @@ public partial class NoesisView : TextureRect
     public NoesisView()
     {
         // Defaults for what the scene left untouched. Its own values are already set when the script is attached, so keep those.
-        // Godot composites this texture; Noesis outputs premultiplied alpha.
-        Material ??= new CanvasItemMaterial
-        {
-            BlendMode = CanvasItemMaterial.BlendModeEnum.PremultAlpha
-        };
+        Material ??= _material = NoesisViewMaterial.CreateForCanvas();
 
         if (FocusMode == FocusModeEnum.None)
         {
@@ -177,6 +175,7 @@ public partial class NoesisView : TextureRect
             UpdateSurface();
         }
 
+        UpdateMaterial();
         if (!AlwaysRender && !_redrawRequested && !_host.HasPendingFrame)
         {
             return; // time is absolute (since _Ready), so animations stay coherent on resume
@@ -273,6 +272,17 @@ public partial class NoesisView : TextureRect
         if (_host.Resize(ToPixels(Size), _scale))
         {
             _redrawRequested = true;
+        }
+    }
+
+    /// <summary>In a viewport with HDR 2D, Godot blends linear colors. The renderer Compatibility never does.</summary>
+    private void UpdateMaterial()
+    {
+        bool blendsLinearColors = GetViewport().UseHdr2D && RenderingServer.GetRenderingDevice() != null;
+        if (blendsLinearColors != _blendsLinearColors)
+        {
+            _blendsLinearColors = blendsLinearColors;
+            _material?.SetShaderParameter(NoesisViewMaterial.BlendsLinearColors, blendsLinearColors);
         }
     }
 

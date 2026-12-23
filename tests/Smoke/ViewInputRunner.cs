@@ -56,7 +56,6 @@ public partial class ViewInputRunner : TestScene
         var defaultView = GetNode<NoesisView>("DefaultView");
         Check(defaultView.MouseFilter == Control.MouseFilterEnum.Stop, $"The default mouse filter is {defaultView.MouseFilter}.");
         Check(defaultView.FocusMode == Control.FocusModeEnum.All, $"The default focus mode is {defaultView.FocusMode}.");
-        Check(defaultView.Material is CanvasItemMaterial { BlendMode: CanvasItemMaterial.BlendModeEnum.PremultAlpha }, "The default material does not blend premultiplied alpha.");
 
         var codeView = new NoesisView { Xaml = Xaml, MouseFilter = Control.MouseFilterEnum.Pass, FocusMode = Control.FocusModeEnum.None };
         AddChild(codeView);
@@ -365,8 +364,8 @@ public partial class ViewInputRunner : TestScene
         await WaitForFrames(3);
         Check(panel.View != null && panel.RenderingStatus.IsReady, "The 3D panel did not come back after leaving the tree.");
         Check(panel.GetChildCount() == children, $"The 3D panel has {panel.GetChildCount()} children after returning to the tree instead of {children}.");
-        var material = (StandardMaterial3D) panel.GetChild<MeshInstance3D>(0).MaterialOverride;
-        Check(panel.GetChild<MeshInstance3D>(0).Visible && material.AlbedoTexture != null, "The 3D panel shows no frame after returning to the tree.");
+        var material = (ShaderMaterial) panel.GetChild<MeshInstance3D>(0).MaterialOverride;
+        Check(panel.GetChild<MeshInstance3D>(0).Visible && material.GetShaderParameter(NoesisViewMaterial.Picture).AsGodotObject() != null, "The 3D panel shows no frame after returning to the tree.");
 
         int clicks = 0;
         var first = (Noesis.Button) panel.Root.FindName("First");

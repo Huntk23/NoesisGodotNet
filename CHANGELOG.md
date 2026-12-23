@@ -30,6 +30,10 @@ released on its own.
   OpenGL is still there for the Compatibility renderer and as the fallback
 - This replaces the Vulkan/OpenGL interop, which waited for a change in Godot
 - The edges of shapes are smooth
+- A view fades out with `Modulate`. It glowed instead
+- Half transparent colors look like in Godot's own controls and materials. They
+  were too dark on 3D panels and in viewports with HDR 2D
+- Fog and reflections no longer show where a 3D panel is empty
 - Fixed crashes and corrupted pictures in other views when one view closes
 - Fixed the Compatibility renderer on Linux with X11. With X11 and with Wayland,
   it now draws without a copy through the CPU, as on Windows

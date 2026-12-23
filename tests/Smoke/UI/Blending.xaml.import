@@ -1,0 +1,14 @@
+[remap]
+
+importer="noesisgodot.xaml"
+type="Resource"
+uid="uid://bcp32v6vtddpc"
+path="res://.godot/imported/Blending.xaml-563120a66641cb3f0332a060a887afe7.res"
+
+[deps]
+
+source_file="res://tests/Smoke/UI/Blending.xaml"
+dest_files=["res://.godot/imported/Blending.xaml-563120a66641cb3f0332a060a887afe7.res"]
+
+[params]
+
