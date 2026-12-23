@@ -17,8 +17,6 @@ jobs:
             os: windows-latest
           - name: Linux x64
             os: ubuntu-latest
-          - name: macOS Apple Silicon
-            os: macos-15
           - name: macOS Intel
             os: macos-15-intel
     runs-on: ${{ matrix.os }}
@@ -81,18 +79,16 @@ jobs:
             arguments: --rendering-method forward_plus
             noesis: 4.0.1.18263
             noesis_theme: 4.0.1
-          # These two show how the addon does there, but do not block anything: nobody has tested macOS on a real Mac yet, and neither runner
-          # has a real GPU.
-          - name: Windows, Direct3D 12, experimental
+          - name: Windows, Direct3D 12
             os: windows-latest
             arguments: --rendering-driver d3d12
-            experimental: true
-          - name: macOS, Metal, experimental
+          # GitHub has few Macs with Apple Silicon. A second job for them often gets none in time and is cancelled, so this one also runs
+          # the unit tests.
+          - name: macOS, Metal
             os: macos-15
             arguments: --rendering-driver metal
-            experimental: true
+            unit_tests: true
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.experimental == true }}
     defaults:
       run:
         shell: bash
@@ -147,6 +143,10 @@ jobs:
 
       - name: Build
         run: dotnet build NoesisGodot.csproj -c Debug
+
+      - name: Run the unit tests
+        if: ${{ matrix.unit_tests }}
+        run: dotnet test tests/NoesisGodot.Tests/NoesisGodot.Tests.csproj -c Debug
 
       - name: Import assets
         id: import

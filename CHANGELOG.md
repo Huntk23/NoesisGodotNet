@@ -101,10 +101,10 @@ released on its own.
 
 - NoesisGUI 4.0 works as well as 3.2. It needs the package `Noesis.GUI`
   4.0.1.18263, because 4.0.1 has a bug
-- CI runs the addon in Godot on Linux with Vulkan, OpenGL, and headless, and
-  builds and tests on Windows, Linux, and macOS. It compares a page with every
-  brush, effect, and blend mode to the picture that Noesis's own OpenGL renderer
-  draws. Runs with Direct3D 12 on Windows and Metal on macOS are experimental
+- CI runs the addon in Godot on Linux with Vulkan, OpenGL, and headless, on
+  Windows with Direct3D 12, and on macOS with Metal. It compares a page with
+  every brush, effect, and blend mode to the picture that Noesis's own OpenGL
+  renderer draws
 - Versions with a suffix such as `-beta.1` are published as prereleases, after
   all checks pass
 
