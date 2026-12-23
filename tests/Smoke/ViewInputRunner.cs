@@ -44,6 +44,7 @@ public partial class ViewInputRunner : TestScene
         await CheckScaleAsync();
         await CheckReturningToTheTreeAsync();
         await CheckClosingFromTheUiAsync();
+        await CheckClosingWithInputAsync();
         await CheckPanelAsync();
     }
 
@@ -367,6 +368,33 @@ public partial class ViewInputRunner : TestScene
         closing.Free();
     }
 
+    /// <summary>The game must not get the key that closes a UI, or its menu would open again.</summary>
+    private async Task CheckClosingWithInputAsync()
+    {
+        Node parent = _view.GetParent();
+        _view.GrabFocus();
+        Find<Noesis.Button>("First").Focus();
+        CloseWithAnyKey(_view.Root, _view);
+        _game.TakeKeys();
+        Push(new InputEventKey { Keycode = Key.Escape, Pressed = true });
+        string seen = _game.TakeKeys();
+        Check(_view.View == null && seen == "", $"The game received '{seen}' although the UI used that key to close itself.");
+        parent.AddChild(_view);
+        await WaitForFrames(3);
+
+        Find<Noesis.Button>("First").PreviewMouseLeftButtonDown += (_, _) => parent.RemoveChild(_view);
+        await ClickAsync(OnFirst);
+        Check(_view.View == null, "The XAML button did not close its view.");
+        parent.AddChild(_view);
+        await WaitForFrames(3);
+    }
+
+    private static void CloseWithAnyKey(Noesis.UIElement root, Node view) => root.PreviewKeyDown += (_, args) =>
+    {
+        args.Handled = true;
+        view.GetParent().RemoveChild(view);
+    };
+
     private async Task CheckPanelAsync()
     {
         var panel = new NoesisView3D { Name = "Panel", Xaml = Xaml, ViewModel = "from the view model" };
@@ -385,14 +413,40 @@ public partial class ViewInputRunner : TestScene
         int clicks = 0;
         var first = (Noesis.Button) panel.Root.FindName("First");
         first.Click += (_, _) => clicks++;
-        var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true };
-        panel._InputEvent(null, press, panel.ToGlobal(new Vector3(-0.68f, 0.42f, 0f)), Vector3.Back, 0);
+        Vector3 onFirst = panel.ToGlobal(new Vector3(-0.68f, 0.42f, 0f));
+        PressPanel(panel, onFirst, true);
         Check(first.IsPressed, "The mouse did not press the XAML button on the 3D panel.");
         panel.Notification((int) NotificationWMWindowFocusOut);
         await WaitForFrames(2);
         Check(!first.IsPressed && clicks == 0, $"The window lost the focus during a click on the 3D panel: pressed={first.IsPressed}, clicks={clicks}.");
+
+        PressPanel(panel, onFirst, true);
+        RemoveChild(panel);
+        Check(clicks == 0, "The game closed the 3D panel while the mouse button was down, and that clicked the XAML button.");
+        AddChild(panel);
+        await WaitForFrames(3);
+
+        ((Noesis.Button) panel.Root.FindName("First")).Click += (_, _) =>
+        {
+            clicks++;
+            RemoveChild(panel);
+        };
+        PressPanel(panel, onFirst, true);
+        PressPanel(panel, onFirst, false);
+        Check(panel.View == null && clicks == 1, $"The XAML button that closes its 3D panel was clicked {clicks} times.");
+        AddChild(panel);
+        await WaitForFrames(3);
+
+        PressPanel(panel, onFirst, true); // gives the panel the keyboard
+        PressPanel(panel, onFirst, false);
+        CloseWithAnyKey(panel.Root, panel);
+        GetViewport().PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = true });
+        Check(panel.View == null, "The keyboard did not close the 3D panel.");
         panel.Free();
     }
+
+    private static void PressPanel(NoesisView3D panel, Vector3 position, bool pressed) =>
+        panel._InputEvent(null, new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = pressed }, position, Vector3.Back, 0);
 
     private T Find<T>(string name) where T : class => (T) (object) _view.Root.FindName(name);
 

@@ -225,14 +225,16 @@ public partial class NoesisView : TextureRect
         }
 
         // Gamepad events come through here as well, before Godot moves the focus to a neighbouring control.
+        Viewport viewport = GetViewport();
         bool handled = _keys.Forward(_host.View, @event) || NoesisInputMapper.Forward(_host.View, @event, _scale);
         _redrawRequested = true;
         if (handled)
         {
             AcceptEvent();
+            viewport.SetInputAsHandled(); // AcceptEvent() does nothing when the UI has just closed this view, for example with Escape
         }
 
-        if (@event is InputEventMouseButton { Pressed: true } && FocusMode != FocusModeEnum.None)
+        if (@event is InputEventMouseButton { Pressed: true } && FocusMode != FocusModeEnum.None && IsInsideTree())
         {
             GrabFocus(); // route subsequent keyboard input here
         }

@@ -14,6 +14,11 @@
   description
 - A view stays visible while a tween or a container changes its size. It was
   blank until its next frame, so it disappeared during such an animation
+- The game no longer gets the key or gamepad button with which a UI closes
+  itself. With Escape, for example, the menu could open again at once
+- A 3D panel can close itself with a click or a key without an error in the log
+- Closing a 3D panel while a mouse button is down no longer clicks the button
+  under the mouse
 
 ## 1.0.0-beta.1
 

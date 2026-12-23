@@ -229,9 +229,10 @@ public partial class NoesisView3D : StaticBody3D
             return;
         }
 
+        Viewport viewport = GetViewport(); // before the UI can close the panel, for example with Escape
         if (_keys.Forward(_host.View, @event))
         {
-            GetViewport().SetInputAsHandled();
+            viewport.SetInputAsHandled();
         }
     }
 
@@ -288,23 +289,10 @@ public partial class NoesisView3D : StaticBody3D
 
         _host.View.MouseButtonUp(_lastPointerPosition.X, _lastPointerPosition.Y, noesisButton);
         _capturedMouseButtons &= ~captured;
-        if (_capturedMouseButtons == CapturedMouseButtons.None && !_hovered)
+        if (_capturedMouseButtons == CapturedMouseButtons.None && !_hovered && _host.IsValid) // the click can close the panel
         {
             NoesisInputMapper.MouseLeave(_host.View); // the drag ended outside the panel
         }
-    }
-
-    private void ReleaseAllCapturedButtons()
-    {
-        if (!_host.IsValid)
-        {
-            _capturedMouseButtons = CapturedMouseButtons.None;
-            return;
-        }
-
-        ReleaseCapturedButton(CapturedMouseButtons.Left, Noesis.MouseButton.Left);
-        ReleaseCapturedButton(CapturedMouseButtons.Right, Noesis.MouseButton.Right);
-        ReleaseCapturedButton(CapturedMouseButtons.Middle, Noesis.MouseButton.Middle);
     }
 
     private static CapturedMouseButtons ToCapturedButton(MouseButton button) => button switch
@@ -359,7 +347,7 @@ public partial class NoesisView3D : StaticBody3D
         }
 
         ResetCursor();
-        ReleaseAllCapturedButtons();
+        _capturedMouseButtons = CapturedMouseButtons.None; // without a release, because that would click the button under the mouse
         _host.Dispose();
         _keys.Reset();
         if (_material != null)
