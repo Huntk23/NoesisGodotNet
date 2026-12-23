@@ -34,6 +34,7 @@ internal sealed class NoesisViewHost : IDisposable
 
     private INoesisRenderBackend _backend;
     private Vector2I _size;
+    private Vector2I _drawnSize;
     private float _scale = 1f;
     private ulong _startTicksMs;
     private object _viewModel;
@@ -142,6 +143,7 @@ internal sealed class NoesisViewHost : IDisposable
         Root = root;
         View = view;
         _backend = backend;
+        _drawnSize = _size;
         _startTicksMs = Time.GetTicksMsec();
         _hasChanges = true;
         NoesisHotReload.Register(this);
@@ -157,17 +159,25 @@ internal sealed class NoesisViewHost : IDisposable
         }
 
         Noesis.View view = View;
+        Vector2I size = _size;
         _backend.Update(view, (Time.GetTicksMsec() - _startTicksMs) / 1000.0);
         if (view == View) // an event handler in the UI can close or reload the view
         {
-            DrawChanges();
+            DrawChanges(size);
         }
 
         return Texture != null;
     }
 
-    private void DrawChanges()
+    private void DrawChanges(Vector2I size)
     {
+        // Not earlier: with a new size the picture is blank until it is drawn, and Godot would show that.
+        if (size != _drawnSize && _backend.CanDraw)
+        {
+            _backend.Resize(size.X, size.Y);
+            _drawnSize = size;
+        }
+
         bool draw;
         _backend.BeginContext();
         try
@@ -188,7 +198,7 @@ internal sealed class NoesisViewHost : IDisposable
         {
             _backend.Publish();
             Texture = _backend.Texture;
-            _hasChanges = false;
+            _hasChanges = size != _size;
             DrawnFrames++;
         }
     }
@@ -196,7 +206,7 @@ internal sealed class NoesisViewHost : IDisposable
     /// <summary>Draws the next frame even when Noesis reports no changes.</summary>
     public void InvalidateFrame() => _hasChanges = true;
 
-    /// <summary>Changes the surface size and scale (see Init). Returns false if both stay the same.</summary>
+    /// <summary>Changes the surface size and scale (see Init) for the next frame. Returns false if both stay the same.</summary>
     public bool Resize(Vector2I size, float scale = 1f)
     {
         size = Clamp(size);
@@ -205,23 +215,12 @@ internal sealed class NoesisViewHost : IDisposable
             return false;
         }
 
-        _scale = scale;
-        View.SetScale(_scale);
-        ResizeSurface(size);
-        return true;
-    }
-
-    private void ResizeSurface(Vector2I size)
-    {
-        if (size == _size)
-        {
-            return;
-        }
-
         _size = size;
+        _scale = scale;
         View.SetSize(_size.X, _size.Y);
-        _backend.Resize(_size.X, _size.Y);
+        View.SetScale(_scale);
         _hasChanges = true;
+        return true;
     }
 
     /// <summary>
