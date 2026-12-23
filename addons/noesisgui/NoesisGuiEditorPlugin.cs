@@ -11,6 +11,7 @@ namespace NoesisGodot;
 public partial class NoesisGuiEditorPlugin : EditorPlugin
 {
     private XamlImportPlugin _xamlImporter;
+    private NoesisExportPlugin _exportPlugin;
 
     public override void _EnterTree()
     {
@@ -27,6 +28,8 @@ public partial class NoesisGuiEditorPlugin : EditorPlugin
 
         _xamlImporter = new XamlImportPlugin();
         AddImportPlugin(_xamlImporter);
+        _exportPlugin = new NoesisExportPlugin();
+        AddExportPlugin(_exportPlugin);
 
         AddToolMenuItem(StudioMenuLabel, Callable.From(OpenSelectedXamlInStudio));
     }
@@ -38,6 +41,12 @@ public partial class NoesisGuiEditorPlugin : EditorPlugin
         {
             RemoveImportPlugin(_xamlImporter);
             _xamlImporter = null;
+        }
+
+        if (_exportPlugin != null)
+        {
+            RemoveExportPlugin(_exportPlugin);
+            _exportPlugin = null;
         }
     }
 

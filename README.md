@@ -46,11 +46,27 @@ Godot 4.7 projects keep working too, including ones that still target `net8.0`; 
    ```
 
 3. Build once, then enable **NoesisGodotNet** under **Project Settings > Plugins**.
-4. Configure `noesis_gui/license/name` and `noesis_gui/license/key`, or use the `NOESIS_LICENSE_NAME` and
-   `NOESIS_LICENSE_KEY` environment variables.
+4. Configure your license as described in [License key](#license-key).
 5. Set `noesis_gui/resources/root` to your UI folder, add a `NoesisView`, and assign its `Xaml` property.
 
-Do not commit license keys. Environment variables or an untracked `override.cfg` are safer.
+### License key
+
+Set the name and key in one of these places. Without them Noesis runs as a trial and stops drawing after 10 minutes.
+
+- The `NOESIS_LICENSE_NAME` and `NOESIS_LICENSE_KEY` environment variables. This suits build servers.
+- An `override.cfg` next to `project.godot` that is listed in `.gitignore`:
+
+  ```ini
+  [noesis_gui]
+  license/name="Your name"
+  license/key="Your key"
+  ```
+
+- `noesis_gui/license/name` and `noesis_gui/license/key` in **Project Settings**. These are saved in `project.godot`, so
+  do not use them in a public repository.
+
+When you export, the plugin copies the license into the exported game, whichever place it came from, and the export
+dialog warns if there is none.
 
 ## Quick start
 
@@ -94,6 +110,7 @@ view models; invalid saves keep the last valid view and display the parse error.
 - Add raw fonts and images to the export preset's **non-resource include filter** because Godot would otherwise ship
   only its imported formats. For example: `*.ttf,UI/Images/*`.
 - Reference fonts by family, for example `FontFamily="./#Orbitron"`.
+- The Noesis Inspector can connect to debug builds only. Release exports do not open its network port.
 
 ## Rendering
 

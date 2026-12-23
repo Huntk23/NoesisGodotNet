@@ -30,11 +30,8 @@ public static class NoesisServer
             }
 
             // License -------------------------------------------------
-            // Project Settings first, environment variables as fallback so keys can stay out of version control.
-            string licenseName = GetSetting("noesis_gui/license/name", System.Environment.GetEnvironmentVariable("NOESIS_LICENSE_NAME") ?? "");
-            string licenseKey = GetSetting("noesis_gui/license/key", System.Environment.GetEnvironmentVariable("NOESIS_LICENSE_KEY") ?? "");
-
-            if (string.IsNullOrEmpty(licenseName) || string.IsNullOrEmpty(licenseKey))
+            NoesisLicense license = NoesisLicense.Find();
+            if (!license.IsComplete)
             {
                 GD.PushWarning("[NoesisGUI] No license configured. Set 'noesis_gui/license/name' and " + "'noesis_gui/license/key' in Project Settings, or the NOESIS_LICENSE_NAME / " +
                                "NOESIS_LICENSE_KEY environment variables. Noesis will run in evaluation mode " + "or refuse to start depending on SDK build.");
@@ -61,7 +58,14 @@ public static class NoesisServer
                 }
             });
 
-            Noesis.GUI.SetLicense(licenseName, licenseKey);
+            if (!OS.IsDebugBuild())
+            {
+                // Both are development tools. The Inspector opens a network port that anyone on the player's network could connect to.
+                Noesis.GUI.DisableInspector();
+                Noesis.GUI.DisableHotReload();
+            }
+
+            Noesis.GUI.SetLicense(license.Name ?? "", license.Key ?? "");
             Noesis.GUI.Init();
 
             // Resource providers ---------------------------------------
