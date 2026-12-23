@@ -10,7 +10,8 @@ to ordinary C# view models, and use it as screen-space or world-space Godot UI.
 ![NoesisGUI in Godot: a menu, themed controls and a 3D panel](.github/preview.gif)
 
 The plugin supports MVVM binding and commands, styled controls, mouse, keyboard, touch and gamepad input, XAML
-hot-reload, 2D controls, and 3D panels. The repository currently targets Godot 4.8 and NoesisGUI 3.2.
+hot-reload, 2D controls, and 3D panels. The repository currently targets Godot 4.8 and NoesisGUI 3.2, and the addon works
+with NoesisGUI 4.0 as well.
 
 ## Requirements and platforms
 
@@ -46,6 +47,9 @@ Godot 4.7 projects can use it too when they target `net10.0`; CI checks that it 
      <PackageReference Include="Noesis.App.Theme" Version="3.2.13" />
    </ItemGroup>
    ```
+
+   For NoesisGUI 4.0, use version `4.0.1.18263` of `Noesis.GUI` and `4.0.1` of `Noesis.App.Theme`. Version `4.0.1` of
+   `Noesis.GUI` has a bug that rules out native rendering.
 
 3. Build once, then enable **NoesisGodotNet** under **Project Settings > Plugins**.
 4. Configure your license as described in [License key](#license-key).

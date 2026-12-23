@@ -190,6 +190,13 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
             return NoesisBackendProbe.Unsupported(_failure);
         }
 
+        // Noesis 4 has one field less in DeviceCaps. The .NET part of the package 4.0.1 still has it, so Noesis would read the flags from the
+        // wrong place and draw outside of the view.
+        if (Noesis.GUI.GetBuildVersion().StartsWith("4.0.", StringComparison.Ordinal) && Marshal.SizeOf<Noesis.DeviceCaps>() > 4)
+        {
+            return NoesisBackendProbe.Unsupported("Noesis.GUI 4.0.1 has a bug. Update the package to 4.0.1.18263.");
+        }
+
         return RenderingServer.IsOnRenderThread()
             ? NoesisBackendProbe.Supported()
             : NoesisBackendProbe.Unsupported("Godot renders on a separate thread ('rendering/driver/threads/thread_model').");
@@ -331,7 +338,6 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
 
     public override Noesis.DeviceCaps Caps => new()
     {
-        CenterPixelOffset = 0f,
         LinearRendering = false,
         SubpixelRendering = false,
         DepthRangeZeroToOne = true,

@@ -76,6 +76,11 @@ jobs:
             os: ubuntu-latest
             arguments: --rendering-method forward_plus
             test_arguments: -- --zero-copy=off
+          - name: Linux, Vulkan with Noesis 4.0
+            os: ubuntu-latest
+            arguments: --rendering-method forward_plus
+            noesis: 4.0.1.18263
+            noesis_theme: 4.0.1
           # These two show how the addon does there, but do not block anything: nobody has tested macOS on a real Mac yet, and neither runner
           # has a real GPU.
           - name: Windows, Direct3D 12, experimental
@@ -130,6 +135,13 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/$archive.zip"
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
           echo "GODOT=$RUNNER_TEMP/$program" >> "$GITHUB_ENV"
+
+      # The addon ships as source, so every project chooses its own version of Noesis.
+      - name: Use Noesis ${{ matrix.noesis }}
+        if: ${{ matrix.noesis }}
+        run: |
+          sed -i 's|"Noesis.GUI" Version="[^"]*"|"Noesis.GUI" Version="${{ matrix.noesis }}"|' NoesisGodot.csproj
+          sed -i 's|"Noesis.App.Theme" Version="[^"]*"|"Noesis.App.Theme" Version="${{ matrix.noesis_theme }}"|' NoesisGodot.csproj
 
       - name: Build
         run: dotnet build NoesisGodot.csproj -c Debug
