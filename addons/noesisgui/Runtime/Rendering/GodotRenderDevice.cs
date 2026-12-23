@@ -49,6 +49,7 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
     private sealed class DeviceTexture(Rid rid, uint width, uint height, uint levels, Noesis.TextureFormat format) : Noesis.Texture
     {
         public readonly Rid Rid = rid;
+        public readonly int Levels = (int) levels;
         public readonly bool HasOneChannel = format == Noesis.TextureFormat.R8;
 
         /// <summary>Uniform sets with this texture. Godot frees them together with it.</summary>
@@ -153,6 +154,11 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
     private readonly Rid _blankTexture;
     private readonly Rid[] _blankSets = new Rid[4];
     private readonly RenderingDevice.DataFormat _stencilFormat;
+
+    // With Metal, only GPUs since the A14 and M1 have samplers with a transparent border. On the others Godot uses the color at the edge instead,
+    // and there is no way to ask. So the shader draws the border on all of them.
+    private readonly bool _samplersHaveBorders = RenderingServer.GetCurrentRenderingDriverName() != "metal";
+
     private readonly Dictionary<PipelineKey, Rid> _pipelines = new();
     private readonly Dictionary<int, Rid> _samplers = new();
 
@@ -532,7 +538,9 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
         Rid pipeline = GetPipeline(CreateKey(shader, batch.RenderState, batch.StencilRef, _surface.Format));
         Noesis.Texture ramps = batch.Ramps;
         Noesis.Texture glyphs = batch.Glyphs;
-        Rid paint = ramps != null ? GetTextureSet(PaintSet, ramps, batch.RampsSampler) : GetTextureSet(PaintSet, batch.Pattern, batch.PatternSampler);
+        Noesis.Texture pattern = ramps == null ? batch.Pattern : null;
+        bool addBorder = !_samplersHaveBorders && NeedsBorder(shader, pattern, batch.PatternSampler);
+        Rid paint = ramps != null ? GetTextureSet(PaintSet, ramps, batch.RampsSampler) : GetTextureSet(PaintSet, pattern, batch.PatternSampler, addBorder);
         Rid image = glyphs != null ? GetTextureSet(ImageSet, glyphs, batch.GlyphsSampler) : GetTextureSet(ImageSet, batch.Image, batch.ImageSampler);
         Rid blurred = GetTextureSet(BlurredSet, batch.Shadow, batch.ShadowSampler);
         Span<byte> constants = AddDraw(pipeline, paint, image, blurred, _tile, (int) batch.NumIndices);
@@ -542,7 +550,18 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
         CopyUniform(parameters, constants.Slice(NoesisShaderSource.ParametersOffset, NoesisShaderSource.ParametersSize));
         WriteUInt(constants, NoesisShaderSource.FirstVertexOffset, (_mappedVertices + (int) batch.VertexOffset) / 4);
         WriteUInt(constants, NoesisShaderSource.FirstIndexOffset, _mappedIndices / 2 + (int) batch.StartIndex);
+        if (addBorder)
+        {
+            int levels = batch.PatternSampler.MipFilter == Noesis.MipFilter.Disabled ? 1 : ((DeviceTexture) pattern).Levels;
+            WriteUInt(constants, NoesisShaderSource.BorderLevelsOffset, levels);
+            WriteUInt(constants, NoesisShaderSource.BorderAlphaOffset, pattern.HasAlpha ? 0 : 1);
+        }
     }
+
+    /// <summary>Whether the edges of a brush's image blend with a transparent border. Without filtering, they do not.</summary>
+    private static bool NeedsBorder(Noesis.Shader.Enum shader, Noesis.Texture texture, Noesis.SamplerState sampler) =>
+        texture is DeviceTexture && shader is not (Noesis.Shader.Enum.Downsample or Noesis.Shader.Enum.Upsample)
+        && sampler is { WrapMode: Noesis.WrapMode.ClampToZero, MinMagFilter: Noesis.MinMagFilter.Linear };
 
     private void BeginSurface(Surface surface, bool clear)
     {
@@ -860,14 +879,14 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
         };
     }
 
-    private Rid GetTextureSet(uint set, Noesis.Texture texture, Noesis.SamplerState sampler)
+    private Rid GetTextureSet(uint set, Noesis.Texture texture, Noesis.SamplerState sampler, bool clampToEdge = false)
     {
         if (texture is not DeviceTexture { Rid.IsValid: true } deviceTexture)
         {
             return _blankSets[set]; // no texture, or creating it failed
         }
 
-        int key = (int) set | GetSamplerKey(sampler) << 2;
+        int key = (int) set | GetSamplerKey(sampler, clampToEdge) << 2;
         foreach ((int existingKey, Rid existingSet) in deviceTexture.UniformSets)
         {
             if (existingKey == key)
@@ -876,22 +895,23 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
             }
         }
 
-        Rid created = CreateTextureSet(set, GetSampler(sampler), deviceTexture.Rid);
+        Rid created = CreateTextureSet(set, GetSampler(sampler, clampToEdge), deviceTexture.Rid);
         deviceTexture.UniformSets.Add((key, created));
         return created;
     }
 
-    private static int GetSamplerKey(Noesis.SamplerState state) => (int) state.WrapMode | (int) state.MinMagFilter << 3 | (int) state.MipFilter << 4;
+    private static int GetSamplerKey(Noesis.SamplerState state, bool clampToEdge) =>
+        (int) state.WrapMode | (int) state.MinMagFilter << 3 | (int) state.MipFilter << 4 | (clampToEdge ? 1 << 6 : 0);
 
-    private Rid GetSampler(Noesis.SamplerState state)
+    private Rid GetSampler(Noesis.SamplerState state, bool clampToEdge = false)
     {
-        int key = GetSamplerKey(state);
+        int key = GetSamplerKey(state, clampToEdge);
         if (_samplers.TryGetValue(key, out Rid sampler))
         {
             return sampler;
         }
 
-        (RenderingDevice.SamplerRepeatMode repeatU, RenderingDevice.SamplerRepeatMode repeatV) = state.WrapMode switch
+        (RenderingDevice.SamplerRepeatMode repeatU, RenderingDevice.SamplerRepeatMode repeatV) = (clampToEdge ? Noesis.WrapMode.ClampToEdge : state.WrapMode) switch
         {
             Noesis.WrapMode.ClampToZero => (RenderingDevice.SamplerRepeatMode.ClampToBorder, RenderingDevice.SamplerRepeatMode.ClampToBorder),
             Noesis.WrapMode.Repeat => (RenderingDevice.SamplerRepeatMode.Repeat, RenderingDevice.SamplerRepeatMode.Repeat),

@@ -59,6 +59,8 @@ internal static class NoesisShaderSource
     public const int ParametersSize = 32;
     public const int FirstVertexOffset = 96;
     public const int FirstIndexOffset = 100;
+    public const int BorderLevelsOffset = 104;
+    public const int BorderAlphaOffset = 108;
     public const int PushConstantSize = 112;
 
     public const string Vertex = Version + "#define VARYING out\n" + Common + """
@@ -155,6 +157,16 @@ internal static class NoesisShaderSource
             return dot(paint_uv, k_f) + k * sqrt(max(dot(paint_uv, paint_uv) - cross_product * cross_product, 0.0));
         }
 
+        // Does what the border of a sampler does: filtering blends it with the outermost texels, so the image fades over the last half of a texel.
+        vec4 add_border(vec4 image, vec2 uv, vec2 gradient_x, vec2 gradient_y) {
+            vec2 size = vec2(textureSize(paint_texture, 0));
+            float texels_per_pixel = max(length(gradient_x * size), length(gradient_y * size));
+            float level = min(log2(max(texels_per_pixel, 1.0)), float(batch.border_levels - 1u));
+            vec2 level_size = max(size * exp2(-level), 1.0);
+            vec2 share = clamp(min(uv, 1.0 - uv) * level_size + 0.5, 0.0, 1.0);
+            return mix(vec4(0.0, 0.0, 0.0, float(batch.border_alpha)), image, share.x * share.y);
+        }
+
         // The image of a brush, repeated in tiles and limited to the part of the texture that belongs to it.
         vec4 tiled_pattern() {
             // Of the coordinates before they wrap: at the edge of a tile the wrapped ones jump, which would select the smallest mipmap there.
@@ -172,7 +184,11 @@ internal static class NoesisShaderSource
             }
 
             bool inside = all(greaterThanEqual(uv, rect.xy)) && all(lessThanEqual(uv, rect.zw));
-            return inside ? textureGrad(paint_texture, uv, gradient_x, gradient_y) : vec4(0.0);
+            if (!inside) {
+                return vec4(0.0);
+            }
+            vec4 image = textureGrad(paint_texture, uv, gradient_x, gradient_y);
+            return batch.border_levels == 0u ? image : add_border(image, uv, gradient_x, gradient_y);
         }
 
         vec4 paint() {
@@ -287,7 +303,8 @@ internal static class NoesisShaderSource
             vec4 parameters[2]; // the pixel shader values that Noesis sends with the batch
             uint first_vertex; // in words
             uint first_index;
-            uint padding[2];
+            uint border_levels; // the mipmap levels of a paint that needs add_border(), otherwise 0
+            uint border_alpha;
         } batch;
 
         layout(set = 0, binding = 0, std430) restrict readonly buffer Vertices {
