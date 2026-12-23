@@ -130,9 +130,24 @@ public partial class ViewInputRunner : TestScene
 
         Push(new InputEventMouseButton { Position = OnScroller, ButtonIndex = MouseButton.WheelDown, Pressed = true, Factor = 1f });
         Push(new InputEventMouseButton { Position = OnScroller, ButtonIndex = MouseButton.WheelDown, Pressed = false, Factor = 1f });
-        await WaitForFrames(20);
-        float offset = Find<Noesis.ScrollViewer>("Scroller").VerticalOffset;
+        float offset = await WaitForScrollingAsync(Find<Noesis.ScrollViewer>("Scroller"));
         Check(Mathf.IsEqualApprox(offset, 48f, 0.5f), $"One wheel notch scrolled {offset} units instead of 48 (three lines).");
+    }
+
+    /// <summary>Returns where the content comes to rest. Noesis 4 scrolls smoothly, and how many frames that takes depends on the computer.</summary>
+    private async Task<float> WaitForScrollingAsync(Noesis.ScrollViewer scroller)
+    {
+        var offset = 0f;
+        var framesAtRest = 0;
+        ulong timeLimit = Time.GetTicksMsec() + 5000;
+        while (framesAtRest < 10 && Time.GetTicksMsec() < timeLimit)
+        {
+            await WaitForFrames(1);
+            framesAtRest = offset > 0f && scroller.VerticalOffset == offset ? framesAtRest + 1 : 0;
+            offset = scroller.VerticalOffset;
+        }
+
+        return offset;
     }
 
     private async Task CheckKeyboardAsync()
