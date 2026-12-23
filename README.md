@@ -8,7 +8,7 @@ to ordinary C# view models, and use it as screen-space or world-space Godot UI.
 > It is not developed by or affiliated with Noesis Technologies.
 
 The plugin supports MVVM binding and commands, styled controls, mouse, keyboard, touch and gamepad input, XAML
-hot-reload, 2D controls, and 3D panels. The repository currently targets Godot 4.7.1 and NoesisGUI 3.2.
+hot-reload, 2D controls, and 3D panels. The repository currently targets Godot 4.8 and NoesisGUI 3.2.
 
 ## Requirements and platforms
 
@@ -24,14 +24,14 @@ hot-reload, 2D controls, and 3D panels. The repository currently targets Godot 4
 | Linux    | EGL/OpenGL readback on X11 and Wayland                                   | Supported         |
 | macOS    | Compatibility backend planned                                            | Not yet supported |
 
-This repository targets `net10.0`. .NET 8 reached end of support in November 2026, so new projects should target
-`net10.0` as well. The addon is compiled into your own project, so Godot 4.7 projects that still target `net8.0` keep
-working; CI checks that the addon builds for `net8.0`. Godot 4.8 and later require `net10.0`.
+This repository targets `net10.0`, which Godot 4.8 and later require. The addon is compiled into your own project, so
+Godot 4.7 projects keep working too, including ones that still target `net8.0`; CI checks that the addon builds for
+`net8.0` with the Godot 4.7 SDK.
 
 ## Install
 
 1. Copy `addons/noesisgui/` into your Godot .NET project.
-2. In your project file, set `TargetFramework` to `net10.0` (recommended) and add the packages and legacy RID support:
+2. In your project file, set `TargetFramework` to `net10.0` and add the packages and legacy RID support:
 
    ```xml
    <PropertyGroup>
@@ -40,8 +40,8 @@ working; CI checks that the addon builds for `net8.0`. Godot 4.8 and later requi
    </PropertyGroup>
 
    <ItemGroup>
-     <PackageReference Include="Noesis.GUI" Version="3.2.*" />
-     <PackageReference Include="Noesis.App.Theme" Version="3.2.*" />
+     <PackageReference Include="Noesis.GUI" Version="3.2.13" />
+     <PackageReference Include="Noesis.App.Theme" Version="3.2.13" />
    </ItemGroup>
    ```
 
@@ -109,7 +109,7 @@ both Forward+/Mobile and Compatibility renderers, at the cost of a GPU-to-CPU co
 
 ## Run this repository
 
-Open the repository in Godot 4.7.1 .NET, build it, configure a license or evaluation mode, and run
+Open the repository in Godot 4.8 .NET, build it, configure a license or evaluation mode, and run
 `examples/HelloNoesis/Main.tscn`.
 
 Run the standalone tests with:

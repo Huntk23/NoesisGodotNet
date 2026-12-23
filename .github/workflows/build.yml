@@ -47,12 +47,14 @@ jobs:
           dotnet-version: '10.0.x'
 
       # The addon ships as source and compiles under the consuming project's
-      # target framework. Godot 4.7 projects may still target net8.0, so make
-      # sure the addon does not depend on net10.0-only APIs. Restore runs as its
-      # own step because the implicit restore in `dotnet build` ignores
-      # -p:TargetFramework and would only restore net10.0.
-      - name: Build for net8.0
+      # target framework. Godot 4.8 needs net10.0, but Godot 4.7 projects may
+      # still target net8.0, so make sure the addon does not depend on newer
+      # Godot or .NET APIs. Restore runs as its own step because the implicit
+      # restore in `dotnet build` ignores -p:TargetFramework and would only
+      # restore net10.0.
+      - name: Build for net8.0 with the Godot 4.7 SDK
         run: |
+          sed -i 's|Godot.NET.Sdk/[0-9.]*|Godot.NET.Sdk/4.7.1|' NoesisGodot.csproj
           dotnet restore NoesisGodot.csproj -p:TargetFramework=net8.0
           dotnet build NoesisGodot.csproj -c Debug --no-restore -p:TargetFramework=net8.0
 
