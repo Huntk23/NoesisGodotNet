@@ -150,6 +150,8 @@ public sealed class InventoryViewModel(Texture2D icon, SubViewport character)
   As in WPF, an element without a `Background` is empty. Set `Background="Transparent"` to catch clicks there.
 - Keys and gamepad buttons that the UI does not use reach `_UnhandledInput`, even while a XAML control has the focus. Turn
   off `Focusable` on the node for a HUD that should never take the keyboard.
+- The D-pad and the left stick of a gamepad move the focus, and they go on while the player holds them. A `Slider` moves by
+  its `SmallChange` each time. As in WPF, that is only 0.1 unless you set it.
 - Text boxes work with the input method (IME) of the player, for example for Chinese, Japanese and Korean. As in WPF, a word
   is already part of `Text` while the player composes it.
 - On a Mac, Cmd counts as Ctrl for the UI, in the shortcuts of text boxes and also in your own `KeyBinding`s.

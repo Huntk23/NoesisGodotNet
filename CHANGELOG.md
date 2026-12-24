@@ -50,6 +50,10 @@ as well.
   `<Nullable>` no longer get warnings about its code
 - A tap on a touch screen counts once. The UI got it as a touch and as a mouse
   click, so a drop-down closed again at once
+- A direction that is held on a gamepad goes on, for example to move a slider or
+  to go through a list. Before, every step needed a new push
+- One push of the stick is always one step. With gamepads that send their
+  position several times per frame, the focus could skip elements
 - On Linux, letters with accents that take two keys, such as é, come out right
   in text boxes and password boxes. The accent was missing before
 - When the mouse wheel turns fast, every step counts. Noesis 3.2 scrolled only

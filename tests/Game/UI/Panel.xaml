@@ -10,7 +10,7 @@
             <TextBlock Text="A panel in the 3D world" FontSize="30" Foreground="White" />
             <Button Command="{Binding ClickPanel}" Content="{Binding PanelClicks}" ContentStringFormat="Clicks: {0}" FontSize="22" Margin="0,24,0,0" />
             <TextBox FontSize="22" Margin="0,16,0,0" Text="Type here" />
-            <Slider Margin="0,24,0,0" Maximum="100" Value="40" />
+            <Slider LargeChange="20" Margin="0,24,0,0" Maximum="100" SmallChange="5" Value="40" />
         </StackPanel>
         <ListBox Grid.Column="1" FontSize="20" ItemsSource="{Binding Rows}" />
     </Grid>

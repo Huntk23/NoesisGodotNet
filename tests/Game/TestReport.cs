@@ -42,7 +42,7 @@ public sealed class TestReport : Observable
             new("Typing", $"Type é, @ and a word in a language with an input method if you have one. Mark it and use {command}+C, {command}+X, {command}+V and {command}+A."),
             new("Window", "Change the size of the window, then try full screen and a second screen. The page follows and stays sharp."),
             new("Other programs", $"Switch to another program while you hold {(OperatingSystem.IsMacOS() ? "Cmd" : "Alt")}, and come back. Then a normal click and normal typing still work."),
-            new("Gamepad", "The stick and the D-pad move the focus through this page, the lower button (A) presses, and the right one (B) closes a drop-down."),
+            new("Gamepad", "The stick and the D-pad move the focus, and the slider when it has the focus. They go on while you hold them. The lower button (A) presses, and the right one (B) closes a drop-down."),
             new("Touch screen", "Tap a button, open the drop-down, and drag the list and the slider with a finger."),
         ];
         Skip = new Command(() => SkipRequested?.Invoke());

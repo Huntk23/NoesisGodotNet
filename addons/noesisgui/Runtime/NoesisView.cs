@@ -232,6 +232,7 @@ public partial class NoesisView : TextureRect
     public override void _Process(double delta)
     {
         NoesisHotReload.Pump(); // no-op outside editor runs
+        _redrawRequested |= _keys.RepeatDirection(_host.View);
         if (_host.IsValid)
         {
             _host.AdvanceTime(delta);

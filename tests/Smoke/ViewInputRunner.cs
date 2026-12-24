@@ -47,6 +47,7 @@ public partial class ViewInputRunner : TestScene
         await CheckMissingReleaseAsync("The view was hidden", _view.Hide, _view.Show);
         await CheckMissingReleaseAsync("The UI paused the game", () => GetTree().Paused = true, () => GetTree().Paused = false, true);
         await CheckGamepadAsync();
+        await CheckHeldDirectionsAsync();
         await CheckScaleAsync();
         await CheckPauseAsync();
         await CheckReturningToTheTreeAsync();
@@ -545,16 +546,71 @@ public partial class ViewInputRunner : TestScene
 
         first.Focus();
         await WaitForFrames(2);
-        // Input tracks "just pressed", so send the stick through it as the engine does.
-        PushStick(JoyAxis.LeftY, 1f);
-        await WaitForFrames(2);
-        PushStick(JoyAxis.LeftY, 0f);
-        await WaitForFrames(2);
+        int keysDown = 0;
+        Noesis.KeyEventHandler countDown = (_, _) => keysDown++;
+        Noesis.KeyEventHandler countUp = (_, _) => keysDown--;
+        _view.Root.PreviewKeyDown += countDown;
+        _view.Root.PreviewKeyUp += countUp;
+        await PushStickAsync(JoyAxis.LeftX, -1f); // the UI does not use this one
+        await PushStickAsync(JoyAxis.LeftY, 0.7f, 1f); // some gamepads send several positions per frame
         Check(second.IsKeyboardFocused && _view.HasFocus(), $"Left stick down: second XAML button focused={second.IsKeyboardFocused}, view focused={_view.HasFocus()}.");
+        Check(keysDown == 0, $"The left stick returned to its center, but {keysDown} keys stayed down.");
+        _view.Root.PreviewKeyDown -= countDown;
+        _view.Root.PreviewKeyUp -= countUp;
 
         below.Free();
         _view.Size = new Vector2(400, 300);
         await WaitForFrames(2);
+        return;
+
+        async Task PushStickAsync(JoyAxis axis, params float[] positions)
+        {
+            foreach (float position in positions)
+            {
+                PushThroughInput(new InputEventJoypadMotion { Axis = axis, AxisValue = position });
+            }
+
+            await WaitForFrames(2);
+            PushThroughInput(new InputEventJoypadMotion { Axis = axis, AxisValue = 0f });
+            await WaitForFrames(2);
+        }
+    }
+
+    /// <summary>A direction that is held on a gamepad goes on. The system does that only for the keys of a keyboard.</summary>
+    private async Task CheckHeldDirectionsAsync()
+    {
+        var volume = Find<Noesis.Slider>("Volume");
+        _view.GrabFocus();
+        await HoldAsync(volume, "D-pad", PushDpad, "it was released", () => PushDpad(false));
+        await HoldAsync(volume, "stick", PushStick, "it was released", () => PushStick(false));
+        // Input knows that nothing is held then, but there is no event.
+        await HoldAsync(volume, "D-pad", PushDpad, "the gamepad was unplugged", () => Input.ParseInputEvent(CreateDpad(false)));
+        await HoldAsync(volume, "D-pad", PushDpad, "the view lost the focus", _view.ReleaseFocus);
+        PushDpad(false);
+    }
+
+    /// <summary>Holds a gamepad to the right until the slider has made four steps, and then stop() has to end that.</summary>
+    private async Task HoldAsync(Noesis.Slider slider, string name, Action<bool> push, string reason, Action stop)
+    {
+        slider.Focus();
+        slider.Value = 0f;
+        await WaitForFrames(2);
+        ulong start = Time.GetTicksMsec();
+        push(true);
+        await WaitForFrames(2);
+        Check(slider.Value == 1f, $"One push of the {name} moved the slider by {slider.Value} steps.");
+        while (slider.Value < 4f && Time.GetTicksMsec() < start + 5000)
+        {
+            await WaitForFrames(1);
+        }
+
+        ulong time = Time.GetTicksMsec() - start;
+        Check(slider.Value == 4f && time >= 600, $"The {name} was held for {time} ms and moved the slider by {slider.Value} steps.");
+        stop();
+        await WaitForFrames(2);
+        float end = slider.Value;
+        await WaitForMilliseconds(200);
+        Check(slider.Value == end, $"The {name} still moved the slider from {end} to {slider.Value} after {reason}.");
     }
 
     /// <summary>The same stretch a window applies with the "canvas_items" mode: 400x300 units shown on 800x600 pixels.</summary>
@@ -941,6 +997,8 @@ public partial class ViewInputRunner : TestScene
         edit.ReleaseFocus();
         await WaitForFrames(1);
         Check(input.IsKeyboardFocused, "The 3D panel did not get the keyboard back after a text field had lost the focus.");
+        await HoldAsync((Noesis.Slider) panel.Root.FindName("Volume"), "stick", PushStick, "a text field had taken the focus from the 3D panel", edit.GrabFocus);
+        PushStick(false);
         _view.GrabFocus();
         await TypeAsync("x"); // the UI does not use this key
         Check(input.Text == "textni" && !input.IsKeyboardFocused, $"Typing while the UI had the focus gave '{input.Text}' on the 3D panel.");
@@ -1033,12 +1091,27 @@ public partial class ViewInputRunner : TestScene
         await WaitForFrames(1);
     }
 
-    private void PushStick(JoyAxis axis, float value)
+    private static InputEventJoypadButton CreateDpad(bool pressed) => new() { ButtonIndex = JoyButton.DpadRight, Pressed = pressed };
+
+    private void PushDpad(bool pressed) => PushThroughInput(CreateDpad(pressed));
+
+    private void PushStick(bool pressed) => PushThroughInput(new InputEventJoypadMotion { Axis = JoyAxis.LeftX, AxisValue = pressed ? 1f : 0f });
+
+    /// <summary>Input keeps track of what is held, so the engine sends the events of a gamepad through it.</summary>
+    private void PushThroughInput(InputEvent @event)
     {
-        var motion = new InputEventJoypadMotion { Axis = axis, AxisValue = value };
-        Input.ParseInputEvent(motion);
+        Input.ParseInputEvent(@event);
         Input.FlushBufferedEvents();
-        Push(motion);
+        Push(@event);
+    }
+
+    private async Task WaitForMilliseconds(ulong milliseconds)
+    {
+        ulong end = Time.GetTicksMsec() + milliseconds;
+        while (Time.GetTicksMsec() < end)
+        {
+            await WaitForFrames(1);
+        }
     }
 }
 

@@ -229,6 +229,7 @@ public partial class NoesisView3D : StaticBody3D
         {
             ReleaseButtonsNoLongerPressed();
             FollowFocus();
+            _keys.RepeatDirection(_host.View);
             _host.AdvanceTime(delta);
             ShowChanges();
             UpdateInputMethod();

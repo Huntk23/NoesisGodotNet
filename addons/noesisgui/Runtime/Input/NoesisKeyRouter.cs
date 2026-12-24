@@ -1,4 +1,5 @@
 #nullable disable
+using System;
 using System.Collections.Generic;
 using Godot;
 
@@ -19,11 +20,17 @@ internal sealed class NoesisKeyRouter
         ("ui_down", Noesis.Key.GamepadDown),
     ];
 
+    // As fast as Godot's own lists and sliders.
+    private const ulong FirstRepeatMilliseconds = 500;
+    private const ulong NextRepeatMilliseconds = 50;
+
     private static bool _observingKeyDown;
     private static bool _keyDownRaised;
     private static bool _keyDownHandled;
 
     private readonly HashSet<Noesis.Key> _usedKeys = [];
+    private readonly List<(Noesis.Key Key, Func<bool> IsHeld)> _heldDirections = []; // the last one is the newest
+    private ulong _nextRepeat;
 
     public NoesisInputMethod InputMethod { get; } = new();
 
@@ -62,19 +69,25 @@ internal sealed class NoesisKeyRouter
             case InputEventJoypadButton button:
             {
                 Noesis.Key nsKey = NoesisInputMapper.MapJoyButton(button.ButtonIndex);
-                return button.Pressed ? KeyDown(view, nsKey) : KeyUp(view, nsKey);
+                if (!button.Pressed)
+                {
+                    return KeyUp(view, nsKey);
+                }
+
+                (int device, JoyButton index) = (button.Device, button.ButtonIndex);
+                return nsKey is Noesis.Key.GamepadLeft or Noesis.Key.GamepadRight or Noesis.Key.GamepadUp or Noesis.Key.GamepadDown
+                    ? DirectionDown(view, nsKey, () => Input.IsJoyButtonPressed(device, index))
+                    : KeyDown(view, nsKey);
             }
 
-            case InputEventJoypadMotion:
+            case InputEventJoypadMotion motion:
             {
                 foreach ((StringName action, Noesis.Key nsKey) in StickNavigation)
                 {
-                    // One step per push of the stick, like Godot's own focus navigation.
-                    if (@event.IsActionPressed(action) && Input.IsActionJustPressed(action))
+                    if (motion.IsActionPressed(action))
                     {
-                        bool used = KeyDown(view, nsKey);
-                        KeyUp(view, nsKey);
-                        return used;
+                        // A push of the stick sends many events, sometimes several in one frame. Only the first of them is a step.
+                        return Input.IsActionJustPressedByEvent(action, motion) ? StickDown(view, nsKey, motion, action) : IsHeld(nsKey);
                     }
                 }
 
@@ -86,11 +99,75 @@ internal sealed class NoesisKeyRouter
         }
     }
 
+    /// <summary>
+    /// Repeats the direction that the player holds on a gamepad. The system does that only for the keys of a keyboard. Call this in every _Process.
+    /// Returns whether the UI got something.
+    /// </summary>
+    public bool RepeatDirection(Noesis.View view)
+    {
+        if (view == null || _heldDirections.Count == 0)
+        {
+            return false;
+        }
+
+        // The stick has no release event, and a gamepad that was unplugged sends none.
+        int released = _heldDirections.FindIndex(direction => !direction.IsHeld());
+        if (released >= 0)
+        {
+            KeyUp(view, _heldDirections[released].Key);
+            return true;
+        }
+
+        ulong time = Time.GetTicksMsec();
+        if (time < _nextRepeat)
+        {
+            return false;
+        }
+
+        _nextRepeat = time + NextRepeatMilliseconds;
+        KeyDown(view, _heldDirections[^1].Key);
+        return true;
+    }
+
     /// <summary>Forgets keys that are still held, and turns the input method off, for example because the view lost the focus.</summary>
     public void Reset()
     {
         _usedKeys.Clear();
+        _heldDirections.Clear();
         InputMethod.Close();
+    }
+
+    private bool IsHeld(Noesis.Key key) => _heldDirections.Exists(direction => direction.Key == key);
+
+    private bool StickDown(Noesis.View view, Noesis.Key key, InputEventJoypadMotion motion, StringName action)
+    {
+        (int device, JoyAxis axis, float side) = (motion.Device, motion.Axis, Mathf.Sign(motion.AxisValue));
+        float deadzone = InputMap.ActionGetDeadzone(action);
+        bool used = DirectionDown(view, key, () => Input.GetJoyAxis(device, axis) * side >= deadzone);
+        if (!IsHeld(key))
+        {
+            KeyUp(view, key);
+        }
+
+        return used;
+    }
+
+    private bool DirectionDown(Noesis.View view, Noesis.Key key, Func<bool> isHeld)
+    {
+        // Before the key, because the UI can close the view with it, and that calls Reset().
+        if (isHeld()) // Input does not know the events that a game makes itself and sends only to a viewport
+        {
+            _heldDirections.Add((key, isHeld));
+            _nextRepeat = Time.GetTicksMsec() + FirstRepeatMilliseconds;
+        }
+
+        bool used = KeyDown(view, key);
+        if (!used)
+        {
+            _heldDirections.RemoveAll(direction => direction.Key == key);
+        }
+
+        return used;
     }
 
     private bool KeyDown(Noesis.View view, Noesis.Key key)
@@ -157,6 +234,7 @@ internal sealed class NoesisKeyRouter
             return false;
         }
 
+        _heldDirections.RemoveAll(direction => direction.Key == key);
         bool used = view.KeyUp(key);
         return _usedKeys.Remove(key) || used; // the game must not see the release of a key press it never got
     }
