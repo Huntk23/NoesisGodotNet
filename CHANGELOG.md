@@ -1,33 +1,36 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-beta.2
 
-- `ToImageSource()` shows textures and viewports of the game in XAML, for example
-  an icon, a minimap or a 3D character. The image follows every change
-- Text boxes work with input methods (IME), for example for Chinese, Japanese
-  and Korean. On Linux, letters with accents that take two keys, such as é, come
-  out right now, too, also in passwords. The accent was missing before
-- Text boxes know the shortcuts of a Mac: Cmd+C, Cmd+V, Cmd+A and so on, and
-  Option or Cmd with the arrow keys
-- Two fingers on a trackpad scroll the UI, also on macOS and on Linux with
-  Wayland
-- A tap on a touch screen counts once. The UI got it as a touch and as a mouse
-  click, so a drop-down closed again at once
-- When the mouse wheel turns fast, every step counts. Noesis 3.2 scrolled only
-  once per frame
-- The mouse wheel no longer takes the focus from another control
-- Only `NoesisView`, `NoesisView3D`, `NoesisServer`, and
-  `NoesisRenderingStatus` with its two enums are public now. 1.0 will keep them
-  stable. What the addon needs just for itself is `internal`: `NoesisViewHost`,
+This beta completes the features of 1.0 and settles what is public. XAML can
+show textures of the game now, and text boxes accept Chinese, Japanese and
+Korean. Most fixes are for touch screens, trackpads, the keyboard of a Mac,
+paused games, and views that open, close or change their size. When you come
+from 0.10, read the
+[notes of 1.0.0-beta.1](https://github.com/Huntk23/NoesisGodotNet/releases/tag/v1.0.0-beta.1)
+as well.
+
+### Upgrading from 1.0.0-beta.1
+
+- Only `NoesisView`, `NoesisView3D`, `NoesisServer`, `NoesisRenderingStatus` with
+  its two enums, and `ToImageSource()` are public now. 1.0 will keep them stable.
+  What the addon needs just for itself is `internal`: `NoesisViewHost`,
   `NoesisInputMapper`, `NoesisHotReload`, `GodotResourceUtil`, `XamlFile`, the
   providers for XAML, images and fonts, and the editor plugins. A public class
   or member of your own that uses one of these types no longer compiles
 - `XamlFile` is no longer in the editor's list of resources to create. It only
   holds an imported XAML file
-- The addon compiles in projects with `<ImplicitUsings>`, and projects with
-  `<Nullable>` no longer get warnings about its code
-- The README lists all project settings, and every public member has a
-  description
+
+### New
+
+- `ToImageSource()` shows textures and viewports of the game in XAML, for example
+  an icon, a minimap or a 3D character. The image follows every change
+- Text boxes work with input methods (IME), for example for Chinese, Japanese
+  and Korean
+- Text boxes know the shortcuts of a Mac: Cmd+C, Cmd+V, Cmd+A and so on, and
+  Option or Cmd with the arrow keys
+- Two fingers on a trackpad scroll the UI, also on macOS and on Linux with
+  Wayland
 - The signal `PageLoaded` of both views tells the game about every new page, also
   after a hot reload and when the view returns to the scene tree. Event handlers
   for XAML elements that were added just once stopped working then
@@ -38,13 +41,20 @@
 - `Focusable`, `PanelSize`, `PixelsPerMeter`, `Unshaded` and `DoubleSided` can
   change while the game runs, too
 - Added `ReloadXaml()` to `NoesisView3D`
-- A view without a `Xaml` file logs a warning instead of an error, because the
-  game can set it later
-- Hot reload also brings up a page that had an error when the game started
-- The error for a page that cannot be loaded names the reason. It always said
-  that the file was not found
-- On Linux, the UI starts even if other programs use up all file watchers. Only
-  hot reload does not work then. Before, the first view stayed empty
+- The README lists all project settings, and every public member has a
+  description
+
+### Fixed
+
+- The addon compiles in projects with `<ImplicitUsings>`, and projects with
+  `<Nullable>` no longer get warnings about its code
+- A tap on a touch screen counts once. The UI got it as a touch and as a mouse
+  click, so a drop-down closed again at once
+- On Linux, letters with accents that take two keys, such as é, come out right
+  in text boxes and password boxes. The accent was missing before
+- When the mouse wheel turns fast, every step counts. Noesis 3.2 scrolled only
+  once per frame
+- The mouse wheel no longer takes the focus from another control
 - A new view is visible from its first frame on. Before, the game flashed
   through for one frame when one UI scene replaced another
 - A view stays visible while a tween or a container changes its size. It was
@@ -57,6 +67,8 @@
   looked pressed for the whole pause, and a view that was opened in a paused
   game stayed empty
 - UI animations have the right speed in videos of Godot's Movie Maker mode
+- Games can create views on several threads at the same time, for example while
+  they load scenes in the background
 - A click on a 3D panel takes the keyboard from the Godot control that has it.
   Before, what the player typed for the panel still went into that control
 - When a text field or the 2D UI takes the focus from a 3D panel, the caret of
@@ -65,6 +77,13 @@
 - A 3D panel can close itself with a click or a key without an error in the log
 - Closing a 3D panel while a mouse button is down no longer clicks the button
   under the mouse
+- Hot reload also brings up a page that had an error when the game started
+- On Linux, the UI starts even if other programs use up all file watchers. Only
+  hot reload does not work then. Before, the first view stayed empty
+- The error for a page that cannot be loaded names the reason. It always said
+  that the file was not found
+- A view without a `Xaml` file logs a warning instead of an error, because the
+  game can set it later
 
 ## 1.0.0-beta.1
 
