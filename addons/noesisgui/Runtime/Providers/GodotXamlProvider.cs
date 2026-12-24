@@ -1,7 +1,7 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text;
 using Godot;
 
@@ -18,21 +18,17 @@ namespace NoesisGodot;
 /// </summary>
 internal class GodotXamlProvider : Noesis.XamlProvider
 {
-    private readonly Dictionary<string, HashSet<string>> _uris = new(StringComparer.OrdinalIgnoreCase); // what Noesis calls each file
+    // Games can load pages on several threads at the same time, and Noesis then asks for the files on these threads.
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, bool>> _uris = new(StringComparer.OrdinalIgnoreCase); // what Noesis calls each file
 
     // The files of an exported game stay loaded. Otherwise the garbage collector frees them on its own thread, and Godot sometimes fails to
     // load a file at that moment ("Could not create C# script").
-    private readonly Dictionary<string, XamlFile> _importedFiles = [];
+    private readonly ConcurrentDictionary<string, XamlFile> _importedFiles = new();
 
     public override Stream LoadXaml(System.Uri uri)
     {
         string resPath = GodotResourceUtil.ToResPath(uri);
-        if (!_uris.TryGetValue(resPath, out HashSet<string> uris))
-        {
-            _uris[resPath] = uris = [];
-        }
-
-        uris.Add(uri.OriginalString);
+        _uris.GetOrAdd(resPath, _ => new ConcurrentDictionary<string, bool>())[uri.OriginalString] = true;
         if (Godot.FileAccess.FileExists(resPath))
         {
             return GodotResourceUtil.OpenRead(resPath, "XAML");
@@ -78,9 +74,9 @@ internal class GodotXamlProvider : Noesis.XamlProvider
     /// </summary>
     internal void RaiseFileChanged(string resPath)
     {
-        if (_uris.TryGetValue(resPath, out HashSet<string> uris))
+        if (_uris.TryGetValue(resPath, out ConcurrentDictionary<string, bool> uris))
         {
-            foreach (string uri in uris.ToArray()) // Noesis loads the file again in between
+            foreach (string uri in uris.Keys) // a copy, because Noesis loads the file again in between
             {
                 RaiseXamlChanged(new System.Uri(uri, UriKind.RelativeOrAbsolute));
             }
