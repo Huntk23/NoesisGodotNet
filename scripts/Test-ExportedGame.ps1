@@ -48,6 +48,9 @@ if ($Platform -eq '') {
     $Platform = $system
 }
 
+# Godot's console program for Windows ends only after everything that it started. A build leaves programs of .NET running for the next one.
+$Godot = $Godot -replace '_console\.exe$', '.exe'
+
 $project = Join-Path $output 'project'
 $gameFolder = Join-Path $output 'game'
 $logFolder = Join-Path $output 'logs'
