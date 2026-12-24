@@ -22,6 +22,8 @@ public abstract partial class TestScene : Node
     /// <summary>The arguments "-- --zero-copy=off" test the copy through the CPU, which is otherwise only the fallback.</summary>
     protected static bool ZeroCopy { get; } = !OS.GetCmdlineUserArgs().Contains("--zero-copy=off");
 
+    private ulong _lastFrame;
+
     protected abstract string Title { get; }
 
     protected abstract Task RunAsync();
@@ -62,6 +64,19 @@ public abstract partial class TestScene : Node
         }
 
         GetTree().Quit(exitCode);
+    }
+
+    // Godot 4.8 waits only 2 seconds for Metal to finish a frame. Then it goes on and may change or free what the graphics card still uses, which
+    // can crash the game (https://github.com/godotengine/godot/issues/119436). An exported game does not log that, so this shows it.
+    public override void _Process(double delta)
+    {
+        ulong now = Time.GetTicksMsec();
+        if (_lastFrame != 0 && now - _lastFrame >= 1900)
+        {
+            GD.Print($"[NoesisGUI {Title}] A frame took {now - _lastFrame} ms");
+        }
+
+        _lastFrame = now;
     }
 
     /// <summary>Ends the process at once, without the cleanup of Godot and .NET.</summary>
