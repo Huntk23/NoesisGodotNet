@@ -133,21 +133,28 @@ public partial class SmokeRunner : TestScene
         view.Free();
     }
 
-    /// <summary>Exported games have only the imported XAML files. All of them must load, whenever the garbage collector runs.</summary>
+    /// <summary>
+    /// Exported games have only the imported XAML files. All of them must load, and stay loaded. When the garbage collector frees one while another
+    /// one loads, Godot fails with "Could not create C# script", and a page is missing.
+    /// </summary>
     private static void CheckImportedXaml()
     {
         const string folder = "res://tests/Smoke/UI";
         string[] files = DirAccess.GetFilesAt(folder).Select(file => file.TrimSuffix(".import")).Where(file => file.EndsWith(".xaml")).Distinct().ToArray();
         Require(files.Length > 1, $"There are {files.Length} XAML files in {folder}.");
         var provider = new GodotXamlProvider();
-        for (var round = 1; round <= 20; round++)
+        foreach (string file in files)
         {
-            foreach (string file in files)
-            {
-                Require(provider.OpenImported($"{folder}/{file}") is { Length: > 0 }, $"The imported {file} did not load in round {round}.");
-                GC.Collect();
-            }
+            Require(provider.OpenImported($"{folder}/{file}") is { Length: > 0 }, $"The imported {file} did not load.");
         }
+
+        // Always wait after a collection. If another one starts while the objects of this one are still being freed, Godot sometimes damages the
+        // memory of .NET (https://github.com/godotengine/godot/issues/125385).
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        string[] freed = files.Where(file => !ResourceLoader.HasCached($"{folder}/{file}")).ToArray();
+        Require(freed.Length == 0, $"The garbage collector freed these imported files: {string.Join(", ", freed)}");
+        GC.KeepAlive(provider);
     }
 
     /// <summary>A static UI must not be drawn again and again, and a change must still show up.</summary>
