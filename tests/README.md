@@ -14,7 +14,8 @@ These scenes run the addon in the engine. Each one prints `PASS` and ends with e
 
 - `Smoke/SmokeRunner.tscn` creates a `NoesisView`, renders it, resizes it, reloads its XAML, and closes it. It also fails when the view uses a slower render path than it should.
 - `Smoke/ViewInputRunner.tscn` checks how a view shares mouse, keyboard and gamepad input with the game, how it follows the window scale and stands still in a paused game, that it survives leaving the scene tree, and that its properties can change while it runs.
-- `Smoke/RenderingRunner.tscn` draws a page with every brush, effect and blend mode and compares it with `Smoke/UI/Rendering.png`.
+- `Smoke/RenderingRunner.tscn` draws a page with every brush, effect and blend mode and compares it with `Smoke/UI/Rendering.png`, once with images that Noesis loads and once with textures of Godot.
+- `Smoke/TextureRunner.tscn` shows textures and viewports of the game in XAML, changes them, and checks that the view follows.
 
 Build the C# assembly, then run a scene from the repository root. The options choose what to test:
 

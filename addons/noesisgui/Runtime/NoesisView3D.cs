@@ -245,7 +245,7 @@ public partial class NoesisView3D : StaticBody3D
 
     private void ShowChanges()
     {
-        if (_host.RenderFrame())
+        if (_host.RenderFrame(IsVisibleInTree()))
         {
             ShowPicture(_host.Texture);
         }

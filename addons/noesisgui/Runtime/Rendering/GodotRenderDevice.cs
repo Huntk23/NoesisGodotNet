@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Godot;
+using ImageFlags = NoesisGodot.NoesisShaderSource.ImageFlags;
 using Paint = NoesisGodot.NoesisShaderSource.Paint;
 using Shape = NoesisGodot.NoesisShaderSource.Shape;
 
@@ -16,7 +17,7 @@ namespace NoesisGodot;
 ///
 /// Use it on Godot's render thread only.
 /// </summary>
-internal sealed class GodotRenderDevice : Noesis.RenderDevice
+internal sealed class GodotRenderDevice : Noesis.RenderDevice, IGodotTextureImporter
 {
     /// <summary>What a view is drawn into, and the texture that shows it in Godot.</summary>
     public sealed class ViewTarget
@@ -26,6 +27,38 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
         internal Surface Surface;
         internal Rid Color;
         internal Rid Stencil;
+
+        /// <summary>The textures of the game in the last picture, and the version of their content.</summary>
+        internal readonly Dictionary<GameTexture, int> GameTextures = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>Whether the game has changed one of them since then.</summary>
+        public bool HasOldTexture
+        {
+            get
+            {
+                foreach ((GameTexture texture, int version) in GameTextures)
+                {
+                    if (texture.Version != version)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        public void MarkVisible()
+        {
+            if (GameTextures.Count > 0)
+            {
+                ulong frame = Engine.GetProcessFrames();
+                foreach (GameTexture texture in GameTextures.Keys)
+                {
+                    texture.VisibleFrame = frame;
+                }
+            }
+        }
     }
 
     /// <summary>A framebuffer.</summary>
@@ -46,7 +79,7 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
         public int Users;
     }
 
-    private sealed class DeviceTexture(Rid rid, uint width, uint height, uint levels, Noesis.TextureFormat format) : Noesis.Texture
+    internal class DeviceTexture(Rid rid, uint width, uint height, uint levels, Noesis.TextureFormat format) : Noesis.Texture
     {
         public readonly Rid Rid = rid;
         public readonly int Levels = (int) levels;
@@ -63,6 +96,19 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
         public override bool HasMipMaps => levels > 1;
         public override bool IsInverted => false;
         public override bool HasAlpha => format == Noesis.TextureFormat.RGBA8;
+    }
+
+    /// <summary>A texture that belongs to the game. Without a valid RID it is transparent.</summary>
+    internal sealed class GameTexture(Rid rid, Vector2I size, uint levels, ImageFlags conversion) : DeviceTexture(rid, (uint) size.X, (uint) size.Y, levels, Noesis.TextureFormat.RGBA8)
+    {
+        /// <summary>What the shader has to do with the colours.</summary>
+        public readonly ImageFlags Conversion = conversion;
+
+        /// <summary>Goes up when the game changes the content.</summary>
+        public int Version;
+
+        /// <summary>The last frame in which the player saw it.</summary>
+        public ulong VisibleFrame;
     }
 
     private sealed class DeviceRenderTarget(DeviceTexture color, StencilBuffer stencil, Surface surface) : Noesis.RenderTarget
@@ -176,7 +222,7 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
     private int _usedGeometry;
     private int _geometryFrame = -1;
 
-    private Surface _viewSurface;
+    private ViewTarget _viewTarget;
     private Surface _surface; // what DrawBatch draws into
     private Rect2I _tile;
     private int _mappedVertices;
@@ -290,13 +336,14 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
     public void BeginFrame(ViewTarget target)
     {
         FreeUnusedTextures();
-        _viewSurface = target.Surface;
+        _viewTarget = target;
+        _viewTarget.GameTextures.Clear();
     }
 
     /// <summary>Call after Render() of a renderer.</summary>
     public void EndFrame()
     {
-        _viewSurface = null;
+        _viewTarget = null;
         _surface = null;
         Submit();
     }
@@ -317,7 +364,7 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
 
         foreach (DeviceTexture texture in _textures)
         {
-            Free(texture.Rid);
+            FreeTexture(texture);
         }
 
         foreach (Geometry geometry in _geometry)
@@ -337,6 +384,40 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
 
         Free(_shader); // and with it the pipelines
     }
+
+    #endregion
+
+    #region Textures of the game
+
+    /// <summary>Nothing is copied. Noesis draws with Godot's device, so it can use Godot's texture.</summary>
+    public Noesis.Texture Import(GodotPicture picture, Noesis.Texture previous)
+    {
+        Rid rid = picture.Rid.IsValid ? RenderingServer.TextureGetRdTexture(picture.Rid) : default;
+        ImageFlags conversion = (picture.IsViewport ? ImageFlags.None : ImageFlags.StraightAlpha) | (picture.IsLinear ? ImageFlags.Linear : ImageFlags.None);
+        if (previous is GameTexture same && same.Rid == rid && same.Conversion == conversion && same.Width == picture.Size.X && same.Height == picture.Size.Y)
+        {
+            same.Version++;
+            return same;
+        }
+
+        uint levels = 1;
+        if (rid.IsValid)
+        {
+            using RDTextureFormat format = _device.TextureGetFormat(rid);
+            levels = format.Mipmaps;
+        }
+
+        var texture = new GameTexture(rid, picture.Size, levels, conversion);
+        _textures.Add(texture);
+        return texture;
+    }
+
+    public void Release(Noesis.Texture texture)
+    {
+        // FreeUnusedTextures() finds it when Noesis does not need it any more.
+    }
+
+    public bool IsVisible(Noesis.Texture texture) => texture is GameTexture game && game.VisibleFrame == Engine.GetProcessFrames();
 
     #endregion
 
@@ -454,8 +535,26 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
             if (IsReleased(texture))
             {
                 _textures.RemoveAt(index);
-                Free(texture.Rid);
+                FreeTexture(texture);
                 texture.Dispose();
+            }
+        }
+    }
+
+    private void FreeTexture(DeviceTexture texture)
+    {
+        if (texture is not GameTexture)
+        {
+            Free(texture.Rid);
+            return;
+        }
+
+        // The game may still use the texture. If it does not, Godot has freed these together with it.
+        foreach ((_, Rid set) in texture.UniformSets)
+        {
+            if (_device.UniformSetIsValid(set))
+            {
+                _device.FreeRid(set);
             }
         }
     }
@@ -481,7 +580,7 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
 
     public override void EndOffscreenRender() => _surface = null;
 
-    public override void BeginOnscreenRender() => BeginSurface(_viewSurface, clear: true);
+    public override void BeginOnscreenRender() => BeginSurface(_viewTarget.Surface, clear: true);
 
     public override void EndOnscreenRender() => _surface = null;
 
@@ -539,7 +638,9 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
         Noesis.Texture ramps = batch.Ramps;
         Noesis.Texture glyphs = batch.Glyphs;
         Noesis.Texture pattern = ramps == null ? batch.Pattern : null;
-        bool addBorder = !_samplersHaveBorders && NeedsBorder(shader, pattern, batch.PatternSampler);
+        ImageFlags flags = pattern is GameTexture game ? game.Conversion : ImageFlags.None;
+        // A sampler would blend the border with colours that are not converted yet.
+        bool addBorder = (!_samplersHaveBorders || flags != ImageFlags.None) && NeedsBorder(shader, pattern, batch.PatternSampler);
         Rid paint = ramps != null ? GetTextureSet(PaintSet, ramps, batch.RampsSampler) : GetTextureSet(PaintSet, pattern, batch.PatternSampler, addBorder);
         Rid image = glyphs != null ? GetTextureSet(ImageSet, glyphs, batch.GlyphsSampler) : GetTextureSet(ImageSet, batch.Image, batch.ImageSampler);
         Rid blurred = GetTextureSet(BlurredSet, batch.Shadow, batch.ShadowSampler);
@@ -554,8 +655,10 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
         {
             int levels = batch.PatternSampler.MipFilter == Noesis.MipFilter.Disabled ? 1 : ((DeviceTexture) pattern).Levels;
             WriteUInt(constants, NoesisShaderSource.BorderLevelsOffset, levels);
-            WriteUInt(constants, NoesisShaderSource.BorderAlphaOffset, pattern.HasAlpha ? 0 : 1);
+            flags |= pattern.HasAlpha ? ImageFlags.None : ImageFlags.OpaqueBorder;
         }
+
+        WriteUInt(constants, NoesisShaderSource.ImageFlagsOffset, (int) flags);
     }
 
     /// <summary>Whether the edges of a brush's image blend with a transparent border. Without filtering, they do not.</summary>
@@ -881,6 +984,15 @@ internal sealed class GodotRenderDevice : Noesis.RenderDevice
 
     private Rid GetTextureSet(uint set, Noesis.Texture texture, Noesis.SamplerState sampler, bool clampToEdge = false)
     {
+        if (texture is GameTexture gameTexture)
+        {
+            _viewTarget.GameTextures.TryAdd(gameTexture, gameTexture.Version);
+            if (!_device.TextureIsValid(gameTexture.Rid))
+            {
+                return _blankSets[set]; // there is nothing to show yet, or the game has just freed it
+            }
+        }
+
         if (texture is not DeviceTexture { Rid.IsValid: true } deviceTexture)
         {
             return _blankSets[set]; // no texture, or creating it failed

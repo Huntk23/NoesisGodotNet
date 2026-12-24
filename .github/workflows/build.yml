@@ -167,6 +167,11 @@ jobs:
         timeout-minutes: 3
         run: '"$GODOT" --path . ${{ matrix.arguments }} res://tests/Smoke/RenderingRunner.tscn ${{ matrix.test_arguments }}'
 
+      - name: Show textures and viewports of the game in XAML
+        if: ${{ !cancelled() && steps.import.outcome == 'success' }}
+        timeout-minutes: 3
+        run: '"$GODOT" --path . ${{ matrix.arguments }} res://tests/Smoke/TextureRunner.tscn ${{ matrix.test_arguments }}'
+
   package:
     name: Verify release package
     runs-on: ubuntu-latest

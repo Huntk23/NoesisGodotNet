@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `ToImageSource()` shows textures and viewports of the game in XAML, for example
+  an icon, a minimap or a 3D character. The image follows every change
 - Only `NoesisView`, `NoesisView3D`, `NoesisServer`, and
   `NoesisRenderingStatus` with its two enums are public now. 1.0 will keep them
   stable. What the addon needs just for itself is `internal`: `NoesisViewHost`,

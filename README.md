@@ -102,6 +102,32 @@ The default theme is `Theme/NoesisTheme.DarkBlue.xaml`. Change `noesis_gui/theme
 own resource dictionary, or an empty value to disable it. Text without a `FontFamily` uses the font of the theme, PT Root
 UI, on every platform.
 
+### Showing textures and viewports of the game
+
+XAML loads image files itself, for example `<Image Source="Icons/Sword.png" />`. `ToImageSource()` shows what is already
+in Godot: a loaded texture, a picture that your code draws, or a `SubViewport` with a minimap or a 3D character.
+
+```csharp
+public sealed class InventoryViewModel(Texture2D icon, SubViewport character)
+{
+    public Noesis.ImageSource Icon { get; } = icon.ToImageSource();
+    public Noesis.ImageSource Character { get; } = character.ToImageSource();
+}
+```
+
+```xml
+<Image Source="{Binding Icon}" Width="64" />
+<Image Source="{Binding Character}" />
+```
+
+- The image follows its texture. When your code updates an `ImageTexture`, moves the region of an `AtlasTexture` or resizes
+  the viewport, there is nothing else to do.
+- A `SubViewport` with the update mode **When Visible**, which is the default, renders while the player sees it in a view.
+  With the Compatibility renderer, it renders while any view is visible and a page has it.
+- Nothing is copied, with one exception: the Compatibility renderer copies a texture with transparency through the CPU
+  each time it changes. For a video, put the `VideoStreamPlayer` into a `SubViewport` and show that.
+- Turn on **Mipmaps > Generate** in the Import dock for a texture that is shown much smaller than it is.
+
 ### Sharing input with the game
 
 - Clicks, touches and wheel input on empty areas go through the view, to the controls behind it and to `_UnhandledInput`.
@@ -180,7 +206,8 @@ Noesis are.
 ## Versioning
 
 From 1.0 on, the addon follows [semantic versioning](https://semver.org). An update within 1.x does not change or remove
-anything that is public: `NoesisView`, `NoesisView3D`, `NoesisServer`, `NoesisRenderingStatus` and the project settings.
+anything that is public: `NoesisView`, `NoesisView3D`, `NoesisServer`, `NoesisRenderingStatus`, `ToImageSource()` and the
+project settings.
 
 All other classes are `internal` and can change with every release. The addon is compiled into your own project, so the
 compiler does not stop your code from using them.

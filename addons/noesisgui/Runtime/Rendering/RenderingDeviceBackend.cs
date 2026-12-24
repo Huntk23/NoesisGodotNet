@@ -14,6 +14,8 @@ internal sealed class RenderingDeviceBackend : INoesisRenderBackend
 
     public Noesis.RenderDevice Device => _device;
 
+    public IGodotTextureImporter Importer => _device;
+
     public bool OutputIsFlipped => false;
 
     public Texture2D Texture => _target?.Texture;
@@ -41,6 +43,10 @@ internal sealed class RenderingDeviceBackend : INoesisRenderBackend
     }
 
     public bool Update(Noesis.View view, double time) => view.Update(time);
+
+    public bool HasOldTexture => _target.HasOldTexture;
+
+    public void MarkVisible() => _target.MarkVisible();
 
     public void Draw(Noesis.Renderer renderer)
     {

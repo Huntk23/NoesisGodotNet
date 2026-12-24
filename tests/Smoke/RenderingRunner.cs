@@ -41,12 +41,7 @@ public partial class RenderingRunner : TestScene
         await RenderAsync(host);
         host.Resize((Vector2I) ((Vector2) PageSize * Scale), Scale);
         await RenderAsync(host);
-
-        Image picture = host.Texture.GetImage();
-        if (host.OutputIsFlipped)
-        {
-            picture.FlipY();
-        }
+        Image picture = GetPicture(host);
 
         string saveArgument = OS.GetCmdlineUserArgs().FirstOrDefault(argument => argument.StartsWith("--save="));
         if (saveArgument != null)
@@ -58,8 +53,48 @@ public partial class RenderingRunner : TestScene
         var expected = new Image();
         Require(expected.LoadPngFromBuffer(FileAccess.GetFileAsBytes(ExpectedPicture)) == Error.Ok, $"{ExpectedPicture} could not be read.");
         Require(picture.GetSize() == expected.GetSize(), $"The picture has the size {picture.GetSize()} instead of {expected.GetSize()}.");
-        CompareCells(host, picture, expected);
+        CompareCells(host, picture, expected, "with the images of Noesis");
+        UseGameTextures(host.Root);
+        await RenderAsync(host);
+        CompareCells(host, GetPicture(host), expected, "with textures of the game", "ImageSmall", "ImageTiny"); // Godot makes other mipmaps
         await CheckBlendingAsync();
+    }
+
+    private static Image GetPicture(NoesisViewHost host)
+    {
+        Image picture = host.Texture.GetImage();
+        if (host.OutputIsFlipped)
+        {
+            picture.FlipY();
+        }
+
+        return picture;
+    }
+
+    /// <summary>Noesis loads the images of the page itself. This replaces them with textures that Godot has loaded from the same files.</summary>
+    private static void UseGameTextures(Noesis.FrameworkElement root)
+    {
+        var photo = (Noesis.BitmapSource) GD.Load<Texture2D>("res://tests/Smoke/UI/Photo.png").ToImageSource();
+        var tile = (Noesis.BitmapSource) GD.Load<Texture2D>("res://tests/Smoke/UI/Tile.png").ToImageSource();
+        foreach (string brush in new[] { "Pattern", "PatternClamp", "PatternRepeat", "PatternMirrorU", "PatternMirrorV", "PatternMirror" })
+        {
+            ((Noesis.ImageBrush) root.FindResource(brush)).ImageSource = tile;
+        }
+
+        ReplaceImages(root);
+
+        void ReplaceImages(Noesis.Visual visual)
+        {
+            if (visual is Noesis.Image image)
+            {
+                image.Source = ((Noesis.BitmapSource) image.Source).PixelWidth == photo.PixelWidth ? photo : tile;
+            }
+
+            for (var index = 0; index < Noesis.VisualTreeHelper.GetChildrenCount(visual); index++)
+            {
+                ReplaceImages((Noesis.Visual) Noesis.VisualTreeHelper.GetChild(visual, index));
+            }
+        }
     }
 
     /// <summary>More than the 512 KB of vertices that Noesis sends in one piece.</summary>
@@ -87,19 +122,19 @@ public partial class RenderingRunner : TestScene
         }
     }
 
-    private void CompareCells(NoesisViewHost host, Image picture, Image expected)
+    private void CompareCells(NoesisViewHost host, Image picture, Image expected, string what, params string[] exceptions)
     {
         byte[] pixels = picture.GetData();
         byte[] expectedPixels = expected.GetData();
-        var cells = ((Noesis.Panel) host.Root.FindName("Cells")).Children.Cast<Noesis.FrameworkElement>().ToList();
+        var cells = ((Noesis.Panel) host.Root.FindName("Cells")).Children.Cast<Noesis.FrameworkElement>().Where(cell => !exceptions.Contains(cell.Name)).ToList();
         var results = cells.Select(cell => (cell.Name, Difference: Measure(GetPixelArea(cell, host.Root), picture.GetWidth(), pixels, expectedPixels))).ToList();
         foreach ((string name, CellDifference difference) in results)
         {
-            Check(difference.IsSmall, $"The cell {name} looks different: {difference}.");
+            Check(difference.IsSmall, $"The cell {name} looks different {what}: {difference}.");
         }
 
         (string worst, CellDifference largest) = results.MaxBy(result => result.Difference.Mean);
-        GD.Print($"[NoesisGUI Rendering] {host.RenderingStatus.BackendName}: compared {results.Count} cells. Largest difference in {worst}: {largest}.");
+        GD.Print($"[NoesisGUI Rendering] {host.RenderingStatus.BackendName}: compared {results.Count} cells {what}. Largest difference in {worst}: {largest}.");
     }
 
     private static Rect2I GetPixelArea(Noesis.FrameworkElement cell, Noesis.UIElement root)

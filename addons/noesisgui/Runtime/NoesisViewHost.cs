@@ -185,7 +185,8 @@ internal sealed class NoesisViewHost : IDisposable
     }
 
     /// <summary>Ticks the view and, when something changed, renders one frame into Texture. Returns false if there is no frame to show.</summary>
-    public bool RenderFrame()
+    /// <param name="isVisible">Whether the player sees the view. The viewports of the game in a hidden view do not have to render.</param>
+    public bool RenderFrame(bool isVisible = true)
     {
         if (!IsValid)
         {
@@ -197,13 +198,20 @@ internal sealed class NoesisViewHost : IDisposable
             ViewModel = _viewModel;
         }
 
+        GodotImage.RefreshAll(_backend.Importer);
         Noesis.View view = View;
         Vector2I size = _size;
         bool changed = _backend.Update(view, _seconds);
         _hasChanges |= changed; // in two steps, because an event handler in the UI can set it as well
+        _hasChanges |= IsValid && _backend.HasOldTexture;
         if (_hasChanges && view == View) // an event handler can also close or reload the view
         {
             DrawChanges(size);
+        }
+
+        if (isVisible && IsValid)
+        {
+            _backend.MarkVisible();
         }
 
         return DrawnFrames > 0;

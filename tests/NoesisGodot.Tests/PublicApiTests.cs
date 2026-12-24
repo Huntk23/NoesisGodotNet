@@ -27,6 +27,9 @@ public sealed class PublicApiTests
         NoesisServer : System.Object
           Boolean IsInitialized { get; }
           Void EnsureInitialized()
+        NoesisTextureExtensions : System.Object
+          Noesis.ImageSource ToImageSource(Godot.SubViewport)
+          Noesis.ImageSource ToImageSource(Godot.Texture2D)
         NoesisView : Godot.TextureRect
           Boolean AlwaysRender { get; set; }
           Boolean Focusable { get; set; }

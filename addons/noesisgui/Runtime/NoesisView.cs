@@ -258,7 +258,7 @@ public partial class NoesisView : TextureRect
         }
 
         _redrawRequested = false;
-        _host.RenderFrame();
+        _host.RenderFrame(IsVisibleInTree());
     }
 
     /// <summary>Render one frame on the next _Process, even when AlwaysRender is off or the UI did not change.</summary>

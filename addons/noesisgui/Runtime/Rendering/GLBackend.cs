@@ -13,6 +13,8 @@ internal abstract class GLBackend : INoesisRenderBackend
 
     public Noesis.RenderDevice Device => _context.Device;
 
+    public IGodotTextureImporter Importer => _context.Importer;
+
     public Texture2D Texture => Output;
 
     /// <summary>The texture that Godot shows. It stays the same object when the size changes.</summary>
@@ -57,7 +59,8 @@ internal abstract class GLBackend : INoesisRenderBackend
             return view.Update(time);
         }
 
-        // Godot does not use this kind of OpenGL, so event handlers do not mind.
+        // Noesis must not delete textures in Godot's context here. Event handlers do not mind, because Godot does not use this kind of OpenGL. The
+        // exception is OpenGL ES on Linux, which a game gets only if it asks for it: textures that such a handler creates stay empty there.
         BeginContext();
         try
         {
@@ -68,6 +71,11 @@ internal abstract class GLBackend : INoesisRenderBackend
             EndContext();
         }
     }
+
+    /// <summary>New content comes as a new texture, which Noesis does notice.</summary>
+    public bool HasOldTexture => false;
+
+    public void MarkVisible() => _context.Importer.MarkVisible();
 
     public bool CanDraw => _target != null;
 
