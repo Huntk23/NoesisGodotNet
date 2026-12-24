@@ -220,6 +220,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
       - name: Package addon
         shell: pwsh
         run: ./scripts/New-AddonPackage.ps1 -OutputPath dist/noesisgui-addon-ci.zip
@@ -227,3 +231,11 @@ jobs:
       - name: Verify addon package
         shell: pwsh
         run: ./scripts/Test-AddonPackage.ps1 -ArchivePath dist/noesisgui-addon-ci.zip
+
+      # The settings of the user's project count for the addon, too. NuGetAudit asks a server about the packages, which has nothing to do with this.
+      - name: Compile the package in a project with strict settings
+        run: |
+          mkdir "$RUNNER_TEMP/strict" && cd "$RUNNER_TEMP/strict"
+          unzip -q "$GITHUB_WORKSPACE/dist/noesisgui-addon-ci.zip"
+          cp "$GITHUB_WORKSPACE/tests/Game/TestGame.csproj" .
+          dotnet build -p:Nullable=enable -p:ImplicitUsings=enable -p:TreatWarningsAsErrors=true -p:NuGetAudit=false

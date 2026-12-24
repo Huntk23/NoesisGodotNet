@@ -1,3 +1,4 @@
+#nullable disable
 #if !NET10_0_OR_GREATER
 #error NoesisGodotNet needs .NET 10. Set TargetFramework to net10.0 in your project file.
 #endif

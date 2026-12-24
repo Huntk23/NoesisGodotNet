@@ -1,3 +1,4 @@
+#nullable disable
 #if TOOLS
 using System;
 using System.Collections.Generic;
@@ -24,7 +25,7 @@ internal partial class NoesisExportPlugin : EditorExportPlugin
         {
             if (IsXaml(file))
             {
-                _namedInXaml.UnionWith(XamlReferences.Find(FileAccess.GetFileAsString(file), file));
+                _namedInXaml.UnionWith(XamlReferences.Find(Godot.FileAccess.GetFileAsString(file), file));
             }
         }
 
@@ -50,7 +51,7 @@ internal partial class NoesisExportPlugin : EditorExportPlugin
     public override void _ExportFile(string path, string type, string[] features)
     {
         // Without a type, the file is set to Keep File, and Godot exports the original itself.
-        if (type != "" && IsUsedByNoesis(path, type) && FileAccess.FileExists($"{path}.import"))
+        if (type != "" && IsUsedByNoesis(path, type) && Godot.FileAccess.FileExists($"{path}.import"))
         {
             AddOriginal(path);
         }
@@ -74,7 +75,7 @@ internal partial class NoesisExportPlugin : EditorExportPlugin
     {
         if (_added.Add(path))
         {
-            AddFile(path, FileAccess.GetFileAsBytes(path), false);
+            AddFile(path, Godot.FileAccess.GetFileAsBytes(path), false);
         }
     }
 

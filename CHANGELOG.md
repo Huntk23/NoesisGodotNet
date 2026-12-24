@@ -24,6 +24,8 @@
   or member of your own that uses one of these types no longer compiles
 - `XamlFile` is no longer in the editor's list of resources to create. It only
   holds an imported XAML file
+- The addon compiles in projects with `<ImplicitUsings>`, and projects with
+  `<Nullable>` no longer get warnings about its code
 - The README lists all project settings, and every public member has a
   description
 - The signal `PageLoaded` of both views tells the game about every new page, also
