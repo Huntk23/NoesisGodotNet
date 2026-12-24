@@ -69,6 +69,9 @@ internal sealed class NoesisViewHost : IDisposable
     /// <summary>Raised after a successful XAML hot-reload.</summary>
     public event Action ReloadSucceeded;
 
+    /// <summary>Raised by ReloadXaml() when the view could not start before, for example because the file had an error.</summary>
+    public event Action StartRequested;
+
     /// <summary>Raised when the UI requests a mouse cursor (I-beam over text, hand over links).</summary>
     public event Action<Control.CursorShape> CursorChanged;
 
@@ -103,6 +106,7 @@ internal sealed class NoesisViewHost : IDisposable
             return false;
         }
 
+        NoesisHotReload.Register(this); // also when it fails, so that a correction of the file starts the view
         Noesis.FrameworkElement root;
         try
         {
@@ -160,7 +164,6 @@ internal sealed class NoesisViewHost : IDisposable
         _backend = backend;
         _drawnSize = _size;
         _hasChanges = true;
-        NoesisHotReload.Register(this);
         return true;
     }
 
@@ -308,7 +311,11 @@ internal sealed class NoesisViewHost : IDisposable
     /// <summary>Reloads the XAML and rebuilds the view, preserving the ViewModel. The previous view stays up when that fails.</summary>
     public void ReloadXaml()
     {
-        if (Reload(_viewModel) is { } error)
+        if (!IsValid)
+        {
+            StartRequested?.Invoke();
+        }
+        else if (Reload(_viewModel) is { } error)
         {
             ReportReloadFailure(error);
         }
@@ -391,9 +398,9 @@ internal sealed class NoesisViewHost : IDisposable
 
     private Noesis.FrameworkElement LoadRoot(object viewModel)
     {
-        // Noesis returns null when it cannot find the file.
+        // Noesis returns null when it cannot find or read the file, and logs the reason.
         string path = GodotResourceUtil.ToNoesisPath(Xaml, GodotResourceUtil.ResourceRoot);
-        var root = (Noesis.FrameworkElement) Noesis.GUI.LoadXaml(path) ?? throw new InvalidOperationException("The file was not found.");
+        var root = (Noesis.FrameworkElement) Noesis.GUI.LoadXaml(path) ?? throw new InvalidOperationException(NoesisServer.LastLogError);
         if (viewModel != null)
         {
             root.DataContext = viewModel;

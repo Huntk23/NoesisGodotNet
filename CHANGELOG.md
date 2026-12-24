@@ -21,6 +21,9 @@
 - Added `ReloadXaml()` to `NoesisView3D`
 - A view without a `Xaml` file logs a warning instead of an error, because the
   game can set it later
+- Hot reload also brings up a page that had an error when the game started
+- The error for a page that cannot be loaded names the reason. It always said
+  that the file was not found
 - A new view is visible from its first frame on. Before, the game flashed
   through for one frame when one UI scene replaced another
 - A view stays visible while a tween or a container changes its size. It was

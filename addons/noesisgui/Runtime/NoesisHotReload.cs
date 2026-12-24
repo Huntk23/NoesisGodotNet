@@ -49,7 +49,14 @@ internal static class NoesisHotReload
         GD.Print($"[NoesisGUI] XAML hot-reload watching '{_rootGlobal}'.");
     }
 
-    public static void Register(NoesisViewHost host) => Hosts.Add(host);
+    public static void Register(NoesisViewHost host)
+    {
+        if (!Hosts.Contains(host))
+        {
+            Hosts.Add(host);
+        }
+    }
+
     public static void Unregister(NoesisViewHost host) => Hosts.Remove(host);
 
     /// <summary>Find the host owning a Noesis view (used to route cursor callbacks).</summary>
@@ -161,7 +168,7 @@ internal static class NoesisHotReload
             }
 
             // Views whose root document changed get rebuilt outright.
-            foreach (NoesisViewHost host in Hosts)
+            foreach (NoesisViewHost host in Hosts.ToArray()) // a page can open or close views while it loads
             {
                 if (MatchesXaml(host.Xaml, rel))
                 {

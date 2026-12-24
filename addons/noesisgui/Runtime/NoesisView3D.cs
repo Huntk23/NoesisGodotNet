@@ -143,6 +143,7 @@ public partial class NoesisView3D : StaticBody3D
         // it when the mouse leaves the collider).
         MouseEntered += () => _hovered = true;
         MouseExited += OnMouseExited;
+        _host.StartRequested += ShowXaml;
         _host.CursorChanged += shape =>
         {
             if (_hovered)
@@ -186,17 +187,7 @@ public partial class NoesisView3D : StaticBody3D
     }
 
     /// <summary>Reloads the XAML document and rebuilds the view, preserving the ViewModel.</summary>
-    public void ReloadXaml()
-    {
-        if (_host.IsValid)
-        {
-            _host.ReloadXaml();
-        }
-        else
-        {
-            ShowXaml(); // it could not start before
-        }
-    }
+    public void ReloadXaml() => _host.ReloadXaml();
 
     private void UpdateSize()
     {
@@ -221,6 +212,7 @@ public partial class NoesisView3D : StaticBody3D
 
     public override void _Process(double delta)
     {
+        NoesisHotReload.Pump(); // no-op outside editor runs
         if (_host.IsValid)
         {
             ReleaseButtonsNoLongerPressed();
@@ -246,13 +238,13 @@ public partial class NoesisView3D : StaticBody3D
     {
         if (!CanProcess() && IsVisibleInTree())
         {
+            NoesisHotReload.Pump();
             ShowChanges();
         }
     }
 
     private void ShowChanges()
     {
-        NoesisHotReload.Pump();
         if (_host.RenderFrame())
         {
             ShowPicture(_host.Texture);

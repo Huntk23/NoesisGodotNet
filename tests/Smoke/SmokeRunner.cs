@@ -279,6 +279,15 @@ public partial class SmokeRunner : TestScene
             AddChild(views[source]);
         }
 
+        // A page can also have an error when the game starts.
+        File.WriteAllText($"{folder}/Broken.xaml", $"<Broken {namespaces} />");
+        var broken = new NoesisView { Xaml = "Broken.xaml" };
+        AddChild(broken);
+        string errors = string.Join(' ', TakeErrors());
+        Require(broken.Root == null && errors.Contains("failed to load 'Broken.xaml': Broken.xaml(1,1): Unknown element"), $"A page with an unknown element logged '{errors}'.");
+        File.Copy($"{folder}/Page0.xaml", $"{folder}/Broken.xaml", true);
+        views["Style.xaml, in a page that had an error,"] = broken;
+
         await RequireWidthAsync(100);
         SaveStyle(200);
         await RequireWidthAsync(200);

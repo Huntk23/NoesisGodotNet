@@ -122,6 +122,7 @@ public partial class NoesisView : TextureRect
         FocusExited += _keys.Reset;
         MouseExited += OnMouseExited;
         _host.CursorChanged += shape => MouseDefaultCursorShape = shape;
+        _host.StartRequested += ShowXaml;
         _host.ReloadFailed += ShowReloadError;
         _host.ReloadSucceeded += HideReloadError;
 
@@ -199,7 +200,7 @@ public partial class NoesisView : TextureRect
             _errorOverlay.GrowVertical = GrowDirection.Begin;
         }
 
-        _errorOverlay.Text = $"XAML error in '{Xaml}' (showing last good view):\n{message}";
+        _errorOverlay.Text = $"XAML error in '{Xaml}'{(_host.IsValid ? " (showing last good view)" : "")}:\n{message}";
         _errorOverlay.Visible = true;
     }
 
@@ -213,6 +214,7 @@ public partial class NoesisView : TextureRect
 
     public override void _Process(double delta)
     {
+        NoesisHotReload.Pump(); // no-op outside editor runs
         if (_host.IsValid)
         {
             _host.AdvanceTime(delta);
@@ -237,14 +239,13 @@ public partial class NoesisView : TextureRect
     {
         if (!CanProcess() && IsVisibleInTree())
         {
+            NoesisHotReload.Pump();
             ShowChanges();
         }
     }
 
     private void ShowChanges()
     {
-        NoesisHotReload.Pump(); // no-op outside editor runs
-
         if (!Mathf.IsEqualApprox(GetPixelScale(), _scale))
         {
             UpdateSurface();
@@ -268,17 +269,7 @@ public partial class NoesisView : TextureRect
     }
 
     /// <summary>Reloads the XAML document and rebuilds the view, preserving the ViewModel.</summary>
-    public void ReloadXaml()
-    {
-        if (_host.IsValid)
-        {
-            _host.ReloadXaml();
-        }
-        else
-        {
-            ShowXaml(); // it could not start before
-        }
-    }
+    public void ReloadXaml() => _host.ReloadXaml();
 
     #region Input
 
