@@ -15,10 +15,10 @@ internal sealed class NoesisViewHost : IDisposable
 
     public Noesis.FrameworkElement Root { get; private set; }
 
-    /// <summary>The rendered frame, or null before the first RenderFrame(). It stays the same object until Dispose(), also when the size changes.</summary>
-    public Texture2D Texture { get; private set; }
+    /// <summary>The rendered frame, blank before the first one. It stays the same object until Dispose(), also when the size changes.</summary>
+    public Texture2D Texture => _backend?.Texture;
 
-    /// <summary>How many frames were drawn. It stands still while the UI does not change.</summary>
+    /// <summary>How many frames were drawn since Init(). It stands still while the UI does not change.</summary>
     internal long DrawnFrames { get; private set; }
 
     /// <summary>Whether RenderFrame() still has something to draw. It waits while Godot draws nothing, for example in a minimized window.</summary>
@@ -202,7 +202,7 @@ internal sealed class NoesisViewHost : IDisposable
             DrawChanges(size);
         }
 
-        return Texture != null;
+        return DrawnFrames > 0;
     }
 
     private void DrawChanges(Vector2I size)
@@ -233,7 +233,6 @@ internal sealed class NoesisViewHost : IDisposable
         if (draw)
         {
             _backend.Publish();
-            Texture = _backend.Texture;
             _hasChanges = size != _size;
             DrawnFrames++;
         }
@@ -376,7 +375,7 @@ internal sealed class NoesisViewHost : IDisposable
         _backend = null;
         View = null;
         Root = null;
-        Texture = null;
+        DrawnFrames = 0;
         NotifyCursor(Control.CursorShape.Arrow);
         _isActive = false;
         RenderingStatus = NoesisRenderingStatus.NotInitialized;

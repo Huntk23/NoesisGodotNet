@@ -21,6 +21,8 @@
 - Added `ReloadXaml()` to `NoesisView3D`
 - A view without a `Xaml` file logs a warning instead of an error, because the
   game can set it later
+- A new view is visible from its first frame on. Before, the game flashed
+  through for one frame when one UI scene replaced another
 - A view stays visible while a tween or a container changes its size. It was
   blank until its next frame, so it disappeared during such an animation
 - The game no longer gets the key or gamepad button with which a UI closes

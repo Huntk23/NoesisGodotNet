@@ -344,7 +344,7 @@ public partial class ViewInputRunner : TestScene
         (NoesisView lateView, NoesisView3D latePanel) = AddViews();
         await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
         Check(view.Host.DrawnFrames > drawnFrames, "The view does not show a change in a paused game.");
-        Check(lateView.Texture != null, "A view that starts in a paused game stays empty.");
+        Check(lateView.Host.DrawnFrames > 0, "A view that starts in a paused game stays empty.");
         Check(latePanel.GetChild<MeshInstance3D>(0).Visible, "A 3D panel that starts in a paused game stays empty.");
 
         GetTree().Paused = false;
@@ -391,7 +391,7 @@ public partial class ViewInputRunner : TestScene
             await WaitForFrames(1);
             parent.AddChild(_view);
             await WaitForFrames(3);
-            Check(_view.View != null && _view.Texture != null, $"The view did not come back after {round} trips out of the tree.");
+            Check(_view.View != null && _view.Host.DrawnFrames > 0, $"The view did not come back after {round} trips out of the tree.");
             Check(Find<Noesis.TextBlock>("Bound").Text == "from the view model", "The view model was lost.");
             int clicks = 0;
             Find<Noesis.Button>("First").Click += (_, _) => clicks++;
@@ -421,7 +421,7 @@ public partial class ViewInputRunner : TestScene
 
         await WaitForFrames(3);
         Check(_view != closing && closing.View == null, "The end of an animation did not close the view.");
-        Check(_view.View != null && _view.Texture != null, "The view that the UI opened shows no frame.");
+        Check(_view.View != null && _view.Host.DrawnFrames > 0, "The view that the UI opened shows no frame.");
         Check(_view.RenderingStatus.Backend == backend, $"The view that the UI opened uses another backend than the one before: {_view.RenderingStatus}");
         Check(Find<Noesis.TextBlock>("Bound").Text == "from the next view model", "The view that the UI opened has the wrong view model.");
         closing.Free();
@@ -463,7 +463,7 @@ public partial class ViewInputRunner : TestScene
         Check(_view.MouseDefaultCursorShape == Control.CursorShape.Ibeam, $"The mouse cursor over the XAML text box is {_view.MouseDefaultCursorShape}.");
         _view.Xaml = OtherXaml;
         Check(_view.Root.FindName("First") == null, "Another XAML file did not change the page.");
-        Check(_view.Texture != null, "The view was blank while its page changed.");
+        Check(_view.Host.DrawnFrames > 0, "The view was blank while its page changed.");
         Check(_view.MouseDefaultCursorShape == Control.CursorShape.Arrow, $"The new page has the mouse cursor {_view.MouseDefaultCursorShape} from the page before it.");
         await WaitForFrames(2);
 
@@ -492,7 +492,7 @@ public partial class ViewInputRunner : TestScene
         Check(_view.View == null && _view.Texture == null, "An empty path did not close the page.");
         _view.Xaml = Xaml;
         await WaitForFrames(2);
-        Check(_view.View != null && _view.Texture != null, "The view did not come back after its path was empty.");
+        Check(_view.View != null && _view.Host.DrawnFrames > 0, "The view did not come back after its path was empty.");
 
         _view.Focusable = false;
         Check(!_view.HasFocus() && _view.FocusMode == Control.FocusModeEnum.None, "Focusable = false did not take the focus from the view.");

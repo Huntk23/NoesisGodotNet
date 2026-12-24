@@ -49,7 +49,7 @@ public partial class SmokeRunner : TestScene
 
         Require(view.View != null, "Noesis view was not created.");
         Require(view.Root != null, "XAML root was not loaded.");
-        Require(view.Texture != null, "Initial frame did not produce a Godot texture.");
+        Require(view.Host.DrawnFrames > 0, "The initial frame was not drawn.");
         RequireTextureSize(view, InitialSize, "initial render");
         RequireReadyRenderingStatus(view, "initial render");
         RequireIntendedTransferMode(view);
@@ -95,6 +95,11 @@ public partial class SmokeRunner : TestScene
         view.Free();
         Require(!IsInstanceValid(view), "Godot node was not freed.");
 
+        if (DisplayServer.GetName() != "headless")
+        {
+            await CheckFirstFrameAsync();
+        }
+
         await CheckClosingOtherViewsAsync();
         await CheckHotReloadAsync();
     }
@@ -112,7 +117,7 @@ public partial class SmokeRunner : TestScene
         NoesisView view = AddView("EmptyView");
         view.Root.Visibility = Noesis.Visibility.Hidden;
         await WaitForFrames(2);
-        Require(view.Texture != null, "An empty UI did not produce a texture.");
+        Require(view.Host.DrawnFrames > 0, "An empty UI was not drawn.");
         view.Free();
     }
 
@@ -212,6 +217,25 @@ public partial class SmokeRunner : TestScene
             viewport.AddChild(new ColorRect { Size = new Vector2(16, 16), Color = Colors.Blue });
             AddChild(viewport);
         }
+    }
+
+    /// <summary>
+    /// The first picture on the screen must show the page, also when the view starts after _Process, like in a new scene. Otherwise the game would
+    /// flash through between two pages.
+    /// </summary>
+    private async Task CheckFirstFrameAsync()
+    {
+        await ToSignal(GetTree().CreateTimer(0.01), SceneTreeTimer.SignalName.Timeout); // timers run after _Process
+        NoesisView view = AddView("LateView");
+        var panel = new NoesisView3D { Name = "LatePanel", Xaml = view.Xaml };
+        AddChild(panel);
+        Require(await WaitForDrawnFrames(1), "Godot did not draw a new view.");
+        Require(view.Host.DrawnFrames > 0, "A view was not drawn in its first frame.");
+        Color color = GetViewport().GetTexture().GetImage().GetPixel(8, 8);
+        Require(Math.Abs(color.G8 - 0x24) <= 2 && Math.Abs(color.B8 - 0x36) <= 2, $"The first frame of a view has the color #{color.ToHtml(false)} instead of #142436.");
+        Require(panel.GetChild<MeshInstance3D>(0).Visible, "The first frame of a 3D panel is empty.");
+        view.Free();
+        panel.Free();
     }
 
     /// <summary>Closing a view must not touch the GPU resources of the views that stay open.</summary>

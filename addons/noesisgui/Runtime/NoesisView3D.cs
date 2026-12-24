@@ -171,6 +171,7 @@ public partial class NoesisView3D : StaticBody3D
             {
                 // GL-backed outputs use bottom-up row order; flip while sampling instead of copying rows on the CPU.
                 _material.SetShaderParameter(NoesisViewMaterial.Flipped, _host.OutputIsFlipped);
+                RenderingServer.FramePreDraw += ShowFirstFrame;
                 GetTree().ProcessFrame += ShowChangesInPause;
             }
         }
@@ -224,6 +225,18 @@ public partial class NoesisView3D : StaticBody3D
         {
             ReleaseButtonsNoLongerPressed();
             _host.AdvanceTime(delta);
+            ShowChanges();
+        }
+    }
+
+    /// <summary>
+    /// A view can start after _Process, for example with a new scene. This is the last chance before Godot draws. Without it, the game would flash
+    /// through between two pages.
+    /// </summary>
+    private void ShowFirstFrame()
+    {
+        if (_host.DrawnFrames == 0)
+        {
             ShowChanges();
         }
     }
@@ -447,6 +460,7 @@ public partial class NoesisView3D : StaticBody3D
 
         if (_host.IsValid)
         {
+            RenderingServer.FramePreDraw -= ShowFirstFrame;
             GetTree().ProcessFrame -= ShowChangesInPause;
         }
 

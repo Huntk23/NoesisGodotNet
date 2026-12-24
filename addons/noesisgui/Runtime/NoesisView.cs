@@ -161,6 +161,7 @@ public partial class NoesisView : TextureRect
             return;
         }
 
+        Texture = _host.Texture;
         // GL-backed outputs use bottom-up row order; flip while sampling instead of copying rows on the CPU.
         FlipV = _host.OutputIsFlipped;
         if (HasFocus())
@@ -169,6 +170,7 @@ public partial class NoesisView : TextureRect
         }
 
         _redrawRequested = true;
+        RenderingServer.FramePreDraw += ShowFirstFrame;
         GetTree().ProcessFrame += ShowChangesInPause;
     }
 
@@ -218,6 +220,18 @@ public partial class NoesisView : TextureRect
         }
     }
 
+    /// <summary>
+    /// A view can start after _Process, for example with a new scene. This is the last chance before Godot draws. Without it, the game would flash
+    /// through between two pages.
+    /// </summary>
+    private void ShowFirstFrame()
+    {
+        if (_host.DrawnFrames == 0)
+        {
+            ShowChanges();
+        }
+    }
+
     /// <summary>_Process does not run in a paused game. The time of the UI stands still then, but it shows changes, as Godot's controls do.</summary>
     private void ShowChangesInPause()
     {
@@ -243,11 +257,7 @@ public partial class NoesisView : TextureRect
         }
 
         _redrawRequested = false;
-
-        if (_host.RenderFrame())
-        {
-            Texture = _host.Texture; // cheap if unchanged
-        }
+        _host.RenderFrame();
     }
 
     /// <summary>Render one frame on the next _Process, even when AlwaysRender is off or the UI did not change.</summary>
@@ -366,6 +376,7 @@ public partial class NoesisView : TextureRect
     {
         if (_host.IsValid)
         {
+            RenderingServer.FramePreDraw -= ShowFirstFrame;
             GetTree().ProcessFrame -= ShowChangesInPause;
         }
 
