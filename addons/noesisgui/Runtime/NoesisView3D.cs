@@ -129,6 +129,8 @@ public partial class NoesisView3D : StaticBody3D
     /// <summary>The selected render backend and why it was selected.</summary>
     public NoesisRenderingStatus RenderingStatus => _host.RenderingStatus;
 
+    internal NoesisInputMethod InputMethod => _keys.InputMethod;
+
     public override void _Ready()
     {
         _meshInstance = new MeshInstance3D { Mesh = _mesh, Visible = false };
@@ -218,6 +220,7 @@ public partial class NoesisView3D : StaticBody3D
             ReleaseButtonsNoLongerPressed();
             _host.AdvanceTime(delta);
             ShowChanges();
+            UpdateInputMethod();
         }
     }
 
@@ -336,6 +339,7 @@ public partial class NoesisView3D : StaticBody3D
 
     private void GrabKeyboard()
     {
+        GetViewport().GuiReleaseFocus(); // a control with the focus would get the keys first
         if (_keyboardOwner == this)
         {
             return;
@@ -349,6 +353,37 @@ public partial class NoesisView3D : StaticBody3D
 
         _keyboardOwner = this;
         _host.Activate();
+    }
+
+    private void ShowComposedWord()
+    {
+        if (_host.IsValid)
+        {
+            _keys.InputMethod.UpdateWord(_host.View);
+        }
+    }
+
+    private void UpdateInputMethod()
+    {
+        if (!_host.IsValid)
+        {
+            return;
+        }
+
+        // These get the keys before the panel does.
+        bool hasKeyboard = _keyboardOwner == this && GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit or NoesisView);
+        if (_keys.InputMethod.FindLine(_host.View, hasKeyboard) is { } line && GetViewport().GetCamera3D() is { } camera)
+        {
+            Vector2 start = camera.UnprojectPosition(PixelsToWorld(line.Position));
+            Vector2 end = camera.UnprojectPosition(PixelsToWorld(line.End));
+            _keys.InputMethod.Open(GetViewport(), new Rect2(start, end - start).Abs());
+        }
+    }
+
+    private Vector3 PixelsToWorld(Vector2 pixels)
+    {
+        Vector2 local = (pixels / _pixelSize - new Vector2(0.5f, 0.5f)) * PanelSize;
+        return ToGlobal(new Vector3(local.X, -local.Y, 0f));
     }
 
     private Vector2I WorldToPixels(Vector3 worldPosition)
@@ -402,6 +437,12 @@ public partial class NoesisView3D : StaticBody3D
 
     public override void _Notification(int what)
     {
+        _keys.InputMethod.Notify(what);
+        if (what == MainLoop.NotificationOsImeUpdate)
+        {
+            CallDeferred(MethodName.ShowComposedWord); // the event handlers of the UI cannot add or remove nodes during a notification
+        }
+
         // From now on, no input arrives here. Deferred, because the cause can be an event handler of the UI in the middle of a click.
         bool hidden = what == NotificationVisibilityChanged && !IsVisibleInTree();
         if (hidden || what == NotificationWMWindowFocusOut || what == NotificationPaused || what == NotificationDisabled)
@@ -457,8 +498,8 @@ public partial class NoesisView3D : StaticBody3D
         }
 
         _capturedMouseButtons = CapturedMouseButtons.None; // without a release, because that would click the button under the mouse
-        _host.Dispose();
         _keys.Reset();
+        _host.Dispose();
         ShowPicture(null);
     }
 }

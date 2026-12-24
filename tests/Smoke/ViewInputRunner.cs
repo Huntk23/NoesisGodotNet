@@ -39,7 +39,8 @@ public partial class ViewInputRunner : TestScene
         await CheckMouseAsync();
         await CheckKeyboardAsync();
         await CheckClipboardAsync();
-        await CheckMissingReleaseAsync("The window lost the focus", () => _viewport.PropagateNotification((int) NotificationWMWindowFocusOut), () => { });
+        await CheckInputMethodAsync();
+        await CheckMissingReleaseAsync("The window lost the focus", () => _viewport.PropagateNotification((int) NotificationWMWindowFocusOut), () => _viewport.PropagateNotification((int) NotificationWMWindowFocusIn));
         await CheckMissingReleaseAsync("The game was paused", () => GetTree().Paused = true, () => GetTree().Paused = false);
         await CheckMissingReleaseAsync("The view was hidden", _view.Hide, _view.Show);
         await CheckMissingReleaseAsync("The UI paused the game", () => GetTree().Paused = true, () => GetTree().Paused = false, true);
@@ -52,6 +53,7 @@ public partial class ViewInputRunner : TestScene
         await CheckChangingPropertiesAsync();
         await CheckPanelAsync();
         await CheckChangingPanelPropertiesAsync();
+        await CheckTypingIntoPanelAsync();
     }
 
     private void CheckNodeSettings()
@@ -223,6 +225,134 @@ public partial class ViewInputRunner : TestScene
         DisplayServer.ClipboardSet(previous);
     }
 
+    /// <summary>
+    /// Types Chinese and Korean. An input method needs a real person, so the test says what the system would report: the word that is being
+    /// composed, and the characters of the finished one. Depending on the system, either of them comes first.
+    /// </summary>
+    private async Task CheckInputMethodAsync()
+    {
+        var input = Find<Noesis.TextBox>("Input");
+        string word = "";
+        _view.InputMethod.ReadWord = () => word;
+        _view.GrabFocus();
+        input.Focus();
+        input.Text = "some text";
+        input.Select(5, 4);
+        await WaitForFrames(2);
+        Check(_view.InputMethod.IsOpen, "The input method is not on while a text box has the focus.");
+        input.TextChanged += ChangeSceneTree;
+
+        await ComposeAsync("n");
+        await ComposeAsync("ni");
+        CheckText("some [ni]", "The word that is being composed");
+        await ComposeAsync("");
+        CheckText("some [text]", "The word that was canceled");
+
+        await ComposeAsync("ni");
+        await ComposeAsync("");
+        await TypeAsync("你好");
+        CheckText("some 你好[]", "The word that was finished before its characters came");
+        if (typeof(Noesis.TextBox).GetMethod("Undo") is { } undo) // since Noesis 4.0
+        {
+            undo.Invoke(input, null);
+            CheckText("some [text]", "Undo after a whole word");
+            await TypeAsync("你好");
+        }
+
+        await ComposeAsync("한");
+        word = "";
+        await TypeAsync("한");
+        await ComposeAsync("");
+        CheckText("some 你好한[]", "The word whose characters came before it was finished");
+        await ComposeAsync("한");
+        await ComposeAsync("ㄱ");
+        await TypeAsync("한");
+        CheckText("some 你好한한[ㄱ]", "The next word that came before the characters of the last one");
+        await ComposeAsync("글");
+        word = "";
+        await TypeAsync("글");
+        CheckText("some 你好한한글[]", "The last word");
+        string seen = _game.TakeKeys();
+        Check(seen == "", $"The game saw keys of the input method: '{seen}'.");
+
+        await ComposeAsync("ni");
+        await ClickAsync(OnFirst);
+        Check(!_view.InputMethod.IsOpen, "The input method stayed on after a click on a button.");
+        await ComposeAsync("nih");
+        CheckText("some 你好한한글ni[]", "The word that was not finished before a click on a button");
+
+        input.Focus();
+        input.CaretIndex = 4;
+        await WaitForFrames(2);
+        await ComposeAsync("h");
+        input.CaretIndex = 0;
+        await ComposeAsync("ha");
+        CheckText("[]someh 你好한한글ni", "The word that was not finished before the caret moved");
+
+        await WaitForFrames(1);
+        Check(_view.InputMethod.IsOpen, "The input method stayed off after the caret had moved.");
+        input.IsReadOnly = true;
+        await WaitForFrames(1);
+        Check(!_view.InputMethod.IsOpen, "The input method is on for a text box that is read-only.");
+        input.IsReadOnly = false;
+        await WaitForFrames(1);
+        _viewport.PropagateNotification((int) NotificationWMWindowFocusOut);
+        await WaitForFrames(2);
+        Check(!_view.InputMethod.IsOpen, "The input method stayed on while the window did not have the focus.");
+        _viewport.PropagateNotification((int) NotificationWMWindowFocusIn);
+        await WaitForFrames(2);
+        Check(_view.InputMethod.IsOpen, "The input method stayed off after the window got the focus back.");
+
+        var password = new Noesis.PasswordBox { Height = 30 };
+        var boxes = (Noesis.Panel) input.Parent;
+        boxes.Children.Add(password);
+        password.Focus();
+        await WaitForFrames(2);
+        Check(_view.InputMethod.IsOpen != OperatingSystem.IsWindows(), $"The input method is {(_view.InputMethod.IsOpen ? "on" : "off")} for a password.");
+        await ComposeAsync("´");
+        word = "";
+        await TypeAsync("é");
+        await ComposeAsync("");
+        Check(password.Password == "é", $"A password with an accent became '{password.Password}'.");
+        boxes.Children.Remove(password);
+
+        input.TextChanged -= ChangeSceneTree;
+        input.Text = "";
+        _view.InputMethod.ReadWord = () => "";
+        return;
+
+        async Task ComposeAsync(string text)
+        {
+            word = text;
+            _viewport.PropagateNotification((int) MainLoop.NotificationOsImeUpdate);
+            await WaitForFrames(1);
+        }
+
+        void CheckText(string expected, string what)
+        {
+            string text = input.Text.Insert(input.SelectionStart + input.SelectionLength, "]").Insert(input.SelectionStart, "[");
+            Check(text == expected, $"{what} gave '{text}' instead of '{expected}'.");
+        }
+
+        // Games do that in their event handlers.
+        void ChangeSceneTree(object sender, Noesis.RoutedEventArgs args)
+        {
+            var node = new Node();
+            _viewport.AddChild(node);
+            node.Free();
+        }
+    }
+
+    private async Task TypeAsync(string text)
+    {
+        foreach (char character in text)
+        {
+            Push(new InputEventKey { Unicode = character, Pressed = true });
+        }
+
+        await WaitForFrames(1);
+    }
+
     /// <summary>The view stops receiving input while a mouse button and keys are down, so it never sees their release.</summary>
     private async Task CheckMissingReleaseAsync(string reason, Action interrupt, Action resume, bool byEventHandler = false)
     {
@@ -323,6 +453,20 @@ public partial class ViewInputRunner : TestScene
         int before = _clicksBehind;
         await ClickAsync(OnEmptyArea);
         Check(_clicksBehind == before + 1, "At scale 2, a click on an empty area did not reach the control behind the view.");
+
+        var input = Find<Noesis.TextBox>("Input");
+        input.Text = "text";
+        _view.GrabFocus();
+        input.Focus();
+        input.CaretIndex = 0;
+        await WaitForFrames(2);
+        Rect2I start = _view.InputMethod.Line;
+        input.CaretIndex = 4;
+        await WaitForFrames(2);
+        Rect2I end = _view.InputMethod.Line;
+        var box = new Rect2I(0, 120, 240, 60);
+        Check(box.Encloses(start) && box.Encloses(end) && start.Size.Y > 20 && end.Position.X > start.Position.X + 20, $"The caret in the text box {box} moved from {start} to {end}.");
+        input.Text = "";
     }
 
     /// <summary>
@@ -485,7 +629,7 @@ public partial class ViewInputRunner : TestScene
 
         Noesis.FrameworkElement root = _view.Root;
         _view.Xaml = "res://tests/Smoke/UI/Missing.xaml";
-        Check(TakeErrors().Any(error => error.Contains("Missing.xaml")), "A missing page did not log an error.");
+        Check(TakeErrors("Missing.xaml").Length > 0, "A missing page did not log an error.");
         Check(_view.Root == root, "A missing page closed the page before it.");
 
         _view.Xaml = "";
@@ -582,6 +726,50 @@ public partial class ViewInputRunner : TestScene
         panel.Xaml = "";
         Check(panel.View == null && !panel.GetChild<MeshInstance3D>(0).Visible, "An empty path did not close the page of the 3D panel.");
         panel.Free();
+    }
+
+    /// <summary>The player clicks into a text box on a 3D panel while a control has the focus.</summary>
+    private async Task CheckTypingIntoPanelAsync()
+    {
+        var camera = new Camera3D { Position = new Vector3(0.3f, 0.2f, 1.5f) };
+        _viewport.AddChild(camera);
+        var panel = new NoesisView3D { Xaml = Xaml };
+        _viewport.AddChild(panel);
+        var edit = new LineEdit();
+        _viewport.AddChild(edit);
+        edit.GrabFocus();
+        await WaitForFrames(3);
+
+        var onInput = new Vector2(60f, 75f);
+        PressPanel(panel, ToWorld(onInput), true);
+        PressPanel(panel, ToWorld(onInput), false);
+        await WaitForFrames(2);
+        await TypeAsync("text");
+        var input = (Noesis.TextBox) panel.Root.FindName("Input");
+        Check(input.Text == "text" && edit.Text == "", $"A click on the 3D panel, then typing: its text box has '{input.Text}', and the control that had the focus has '{edit.Text}'.");
+
+        Vector2 caret = ToPixels(camera, _viewport.GetFinalTransform().AffineInverse() * (Vector2) panel.InputMethod.Line.GetCenter());
+        Check(panel.InputMethod.IsOpen && caret.X is > 5f and < 120f && caret.Y is > 60f and < 90f, $"The caret of the 3D panel is at {caret} in its picture (open: {panel.InputMethod.IsOpen}).");
+        panel.InputMethod.ReadWord = () => "ni";
+        _viewport.PropagateNotification((int) MainLoop.NotificationOsImeUpdate);
+        await WaitForFrames(1);
+        Check(input.Text == "textni" && input.SelectedText == "ni", $"A word that is being composed on the 3D panel gave '{input.Text}' and selected '{input.SelectedText}'.");
+        edit.GrabFocus();
+        await WaitForFrames(1);
+        Check(!panel.InputMethod.IsOpen, "The input method stayed on for the 3D panel after a text field had taken the focus.");
+
+        panel.Free();
+        edit.Free();
+        camera.Free();
+        return;
+
+        Vector3 ToWorld(Vector2 pixels) => new((pixels.X / 819f - 0.5f) * 1.6f, (0.5f - pixels.Y / 460f) * 0.9f, 0f);
+
+        static Vector2 ToPixels(Camera3D camera, Vector2 position)
+        {
+            Vector3 hit = Plane.PlaneXY.IntersectsRay(camera.ProjectRayOrigin(position), camera.ProjectRayNormal(position)) ?? Vector3.Inf;
+            return new Vector2((hit.X / 1.6f + 0.5f) * 819f, (0.5f - hit.Y / 0.9f) * 460f);
+        }
     }
 
     private static void PressPanel(NoesisView3D panel, Vector3 position, bool pressed) =>

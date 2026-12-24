@@ -24,6 +24,8 @@ internal sealed class NoesisKeyRouter
 
     private readonly HashSet<Noesis.Key> _usedKeys = [];
 
+    public NoesisInputMethod InputMethod { get; } = new();
+
     /// <summary>Forwards key, text and gamepad events. Returns false for keys the UI did not use and for all other events.</summary>
     public bool Forward(Noesis.View view, InputEvent @event)
     {
@@ -46,7 +48,7 @@ internal sealed class NoesisKeyRouter
                 bool used = KeyDown(view, nsKey);
 
                 // Text input (TextBox etc.)
-                if (key.Unicode != 0 && view.Char((uint) key.Unicode))
+                if (key.Unicode != 0 && InputMethod.Type(view, (uint) key.Unicode))
                 {
                     _usedKeys.Add(nsKey);
                     used = true;
@@ -82,8 +84,12 @@ internal sealed class NoesisKeyRouter
         }
     }
 
-    /// <summary>Forgets keys that are still held, for example because the view lost the focus.</summary>
-    public void Reset() => _usedKeys.Clear();
+    /// <summary>Forgets keys that are still held, and turns the input method off, for example because the view lost the focus.</summary>
+    public void Reset()
+    {
+        _usedKeys.Clear();
+        InputMethod.Close();
+    }
 
     private bool KeyDown(Noesis.View view, Noesis.Key key)
     {

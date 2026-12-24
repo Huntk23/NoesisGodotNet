@@ -134,6 +134,8 @@ public sealed class InventoryViewModel(Texture2D icon, SubViewport character)
   As in WPF, an element without a `Background` is empty. Set `Background="Transparent"` to catch clicks there.
 - Keys and gamepad buttons that the UI does not use reach `_UnhandledInput`, even while a XAML control has the focus. Turn
   off `Focusable` on the node for a HUD that should never take the keyboard.
+- Text boxes work with the input method (IME) of the player, for example for Chinese, Japanese and Korean. As in WPF, a word
+  is already part of `Text` while the player composes it.
 - In a paused game, a view stands still and takes no input, like any other node. Set its `ProcessMode` to `Always` or
   `When Paused` for a pause menu. `Engine.TimeScale` does not change the speed of the UI.
 - The UI is rendered at the size it has on screen, so it stays sharp with the `canvas_items` stretch mode.
@@ -229,7 +231,6 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 - Testing on a real Mac
 - Custom pixel shaders
-- Input methods (IME), to type Chinese, Japanese and Korean in text boxes
 - Optional GDExtension core for non-.NET projects
 
 ## Licensing

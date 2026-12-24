@@ -86,6 +86,8 @@ public partial class NoesisView : TextureRect
 
     internal NoesisViewHost Host => _host;
 
+    internal NoesisInputMethod InputMethod => _keys.InputMethod;
+
     /// <summary>Creates a view. It loads its XAML when it enters the scene tree.</summary>
     public NoesisView()
     {
@@ -219,6 +221,7 @@ public partial class NoesisView : TextureRect
         {
             _host.AdvanceTime(delta);
             ShowChanges();
+            UpdateInputMethod();
         }
     }
 
@@ -301,11 +304,35 @@ public partial class NoesisView : TextureRect
 
     public override void _Notification(int what)
     {
+        _keys.InputMethod.Notify(what);
+        if (what == MainLoop.NotificationOsImeUpdate)
+        {
+            CallDeferred(MethodName.ShowComposedWord); // the event handlers of the UI cannot add or remove nodes during a notification
+        }
+
         // From now on, no input arrives here. Deferred, because the cause can be an event handler of the UI in the middle of a click.
         bool hidden = what == NotificationVisibilityChanged && !IsVisibleInTree();
         if (hidden || what == NotificationWMWindowFocusOut || what == NotificationPaused || what == NotificationDisabled)
         {
             CallDeferred(MethodName.CancelInput);
+        }
+    }
+
+    private void ShowComposedWord()
+    {
+        if (_host.IsValid)
+        {
+            _keys.InputMethod.UpdateWord(_host.View);
+            _redrawRequested = true;
+        }
+    }
+
+    private void UpdateInputMethod()
+    {
+        if (_host.IsValid && _keys.InputMethod.FindLine(_host.View, HasFocus()) is { } line)
+        {
+            var area = new Rect2(line.Position / _scale, line.Size / _scale);
+            _keys.InputMethod.Open(GetViewport(), GetGlobalTransformWithCanvas() * area);
         }
     }
 
@@ -371,8 +398,8 @@ public partial class NoesisView : TextureRect
             GetTree().ProcessFrame -= ShowChangesInPause;
         }
 
-        _host.Dispose();
         _keys.Reset();
+        _host.Dispose();
         Texture = null;
         HideReloadError();
     }

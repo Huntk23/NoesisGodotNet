@@ -4,6 +4,9 @@
 
 - `ToImageSource()` shows textures and viewports of the game in XAML, for example
   an icon, a minimap or a 3D character. The image follows every change
+- Text boxes work with input methods (IME), for example for Chinese, Japanese
+  and Korean. On Linux, letters with accents that take two keys, such as é, come
+  out right now, too, also in passwords. The accent was missing before
 - Only `NoesisView`, `NoesisView3D`, `NoesisServer`, and
   `NoesisRenderingStatus` with its two enums are public now. 1.0 will keep them
   stable. What the addon needs just for itself is `internal`: `NoesisViewHost`,
@@ -38,6 +41,8 @@
   looked pressed for the whole pause, and a view that was opened in a paused
   game stayed empty
 - UI animations have the right speed in videos of Godot's Movie Maker mode
+- A click on a 3D panel takes the keyboard from the Godot control that has it.
+  Before, what the player typed for the panel still went into that control
 - A 3D panel can close itself with a click or a key without an error in the log
 - Closing a 3D panel while a mouse button is down no longer clicks the button
   under the mouse

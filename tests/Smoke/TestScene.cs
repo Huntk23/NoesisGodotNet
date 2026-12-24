@@ -86,8 +86,8 @@ public abstract partial class TestScene : Node
         }
     }
 
-    /// <summary>The errors in the log since the last call. A test that causes them on purpose has to take them, or they fail the run.</summary>
-    protected string[] TakeErrors() => _log.TakeErrors();
+    /// <summary>Takes the errors with this text out of the log. A test that causes an error on purpose has to do that, or it fails the run.</summary>
+    protected string[] TakeErrors(string text = "") => _log.TakeErrors(text);
 
     protected async Task WaitForFrames(int count)
     {
@@ -117,12 +117,19 @@ public abstract partial class TestScene : Node
     {
         private readonly ConcurrentQueue<string> _errors = new(); // the engine logs from several threads
 
-        public string[] TakeErrors()
+        public string[] TakeErrors(string text)
         {
             var errors = new List<string>();
-            while (_errors.TryDequeue(out string error))
+            for (int count = _errors.Count; count > 0 && _errors.TryDequeue(out string error); count--)
             {
-                errors.Add(error);
+                if (error.Contains(text))
+                {
+                    errors.Add(error);
+                }
+                else
+                {
+                    _errors.Enqueue(error);
+                }
             }
 
             return [.. errors];
