@@ -56,7 +56,9 @@ public partial class SmokeRunner : TestScene
         NoesisRenderBackendKind selectedBackend = view.RenderingStatus.Backend;
         NoesisRenderTransferMode selectedTransferMode = view.RenderingStatus.TransferMode;
 
+        // Tweens and containers do this after the view has drawn its frame. The view must stay visible until it draws the next one.
         view.Size = ResizedSize;
+        RequireTextureSize(view, InitialSize, "changing the size");
         view.RequestRedraw();
         await WaitForFrames(2);
         RequireTextureSize(view, ResizedSize, "resize");

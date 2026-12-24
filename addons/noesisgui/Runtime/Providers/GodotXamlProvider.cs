@@ -16,7 +16,7 @@ namespace NoesisGodot;
 ///  - Raw file (editor runs): direct read, hot-reload friendly.
 ///  - Imported XamlFile resource (exported builds): the raw .xaml isn't in the PCK, but the artifact produced by XamlImportPlugin is.
 /// </summary>
-public class GodotXamlProvider : Noesis.XamlProvider
+internal class GodotXamlProvider : Noesis.XamlProvider
 {
     private readonly Dictionary<string, HashSet<string>> _uris = new(StringComparer.OrdinalIgnoreCase); // what Noesis calls each file
 
@@ -89,7 +89,7 @@ public class GodotXamlProvider : Noesis.XamlProvider
 }
 
 /// <summary>Shared res:// resolution helpers for the providers.</summary>
-public static class GodotResourceUtil
+internal static class GodotResourceUtil
 {
     private const string ResPrefix = "res://";
     private const string WpfComponent = ";component/";

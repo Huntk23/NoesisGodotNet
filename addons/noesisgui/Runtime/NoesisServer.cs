@@ -17,6 +17,7 @@ public static class NoesisServer
     private static bool _initialized;
     private static GodotXamlProvider _xamlProvider;
 
+    /// <summary>Whether Noesis runs. It is false until the first view starts or EnsureInitialized() is called.</summary>
     public static bool IsInitialized
     {
         get
@@ -25,6 +26,10 @@ public static class NoesisServer
         }
     }
 
+    /// <summary>
+    /// Starts Noesis unless it runs already. A view does this itself. Call it if your code creates controls or parses XAML before the first
+    /// view, for example in an autoload. A control that is created before Noesis runs crashes the game.
+    /// </summary>
     public static void EnsureInitialized()
     {
         lock (Lock)

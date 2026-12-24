@@ -7,7 +7,7 @@ namespace NoesisGodot;
 
 /// <summary>Ships what Noesis needs with exported games: the license, the XAML files, and the original files of images and fonts.</summary>
 [Tool]
-public partial class NoesisExportPlugin : EditorExportPlugin
+internal partial class NoesisExportPlugin : EditorExportPlugin
 {
     private readonly HashSet<string> _namedInXaml = [];
     private readonly HashSet<string> _added = [];

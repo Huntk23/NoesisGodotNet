@@ -86,6 +86,17 @@ view.ViewModel = new MainMenuViewModel();
 View models can use `INotifyPropertyChanged` and `ICommand` without depending on Godot types, so the same UI logic can
 run in Noesis Studio and ordinary .NET tests.
 
+Set another `Xaml` file to change the page. The old page stays visible until the new one is drawn. The `ViewModel` stays
+too, so set it after `Xaml` if the new page has its own:
+
+```csharp
+view.Xaml = "Options.xaml";
+view.ViewModel = new OptionsViewModel();
+```
+
+Noesis starts with the first view. If your code creates controls or parses XAML before that, for example in an autoload,
+call `NoesisServer.EnsureInitialized()` first. A control that is created earlier crashes the game.
+
 The default theme is `Theme/NoesisTheme.DarkBlue.xaml`. Change `noesis_gui/theme/xaml` to another embedded theme, your
 own resource dictionary, or an empty value to disable it. Text without a `FontFamily` uses the font of the theme, PT Root
 UI, on every platform.
@@ -99,6 +110,20 @@ UI, on every platform.
 - The UI is rendered at the size it has on screen, so it stays sharp with the `canvas_items` stretch mode.
 - A view that leaves the scene tree frees its resources and loads its XAML again when it returns. It keeps its `ViewModel`,
   but not state that exists only in the XAML controls, such as text typed into an unbound text box.
+
+### Project settings
+
+The addon adds these settings to **Project Settings**, all of them under `noesis_gui/`:
+
+| Setting                       | Default                           | Meaning                                                                                        |
+|-------------------------------|-----------------------------------|------------------------------------------------------------------------------------------------|
+| `license/name`, `license/key` | empty                             | Your license, see [License key](#license-key)                                                  |
+| `resources/root`              | `res://UI`                        | The folder of your UI. XAML paths without `res://` start here                                  |
+| `resources/fonts`             | `res://UI/Fonts`                  | The fonts that a XAML file in the root names without a folder, such as `./#Orbitron`           |
+| `theme/xaml`                  | `Theme/NoesisTheme.DarkBlue.xaml` | The look of the standard controls. Empty for none                                              |
+| `rendering/zero_copy`         | on                                | Off copies each frame through the CPU, see [Rendering](#rendering)                             |
+| `logging/silence_hot_reload`  | off                               | On keeps the messages of the hot reload out of the log                                         |
+| `editor/studio_path`          | empty                             | Path of Noesis Studio for the command in **Project > Tools**. Empty uses your system's default |
 
 ## Features and examples
 
@@ -148,6 +173,14 @@ A frame is rendered only when the UI changed, so a HUD or menu that stands still
 
 Custom pixel shaders (`ShaderEffect` and `BrushShader`) are not supported. All other effects, brushes and blend modes of
 Noesis are.
+
+## Versioning
+
+From 1.0 on, the addon follows [semantic versioning](https://semver.org). An update within 1.x does not change or remove
+anything that is public: `NoesisView`, `NoesisView3D`, `NoesisServer`, `NoesisRenderingStatus` and the project settings.
+
+All other classes are `internal` and can change with every release. The addon is compiled into your own project, so the
+compiler does not stop your code from using them.
 
 ## Run this repository
 

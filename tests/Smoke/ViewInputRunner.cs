@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 
@@ -14,9 +15,11 @@ namespace NoesisGodot.Smoke;
 public partial class ViewInputRunner : TestScene
 {
     private const string Xaml = "res://tests/Smoke/UI/ViewInput.xaml";
+    private const string OtherXaml = "res://tests/Smoke/UI/Smoke.xaml";
 
     // Points in view units, see ViewInput.xaml.
     private static readonly Vector2 OnFirst = new(60, 15);
+    private static readonly Vector2 OnInput = new(60, 75);
     private static readonly Vector2 OnChoice = new(60, 105);
     private static readonly Vector2 OnEmptyArea = new(200, 200);
     private static readonly Vector2 OnScroller = new(340, 50);
@@ -44,7 +47,10 @@ public partial class ViewInputRunner : TestScene
         await CheckScaleAsync();
         await CheckReturningToTheTreeAsync();
         await CheckClosingFromTheUiAsync();
+        await CheckClosingWithInputAsync();
+        await CheckChangingPropertiesAsync();
         await CheckPanelAsync();
+        await CheckChangingPanelPropertiesAsync();
     }
 
     private void CheckNodeSettings()
@@ -77,6 +83,7 @@ public partial class ViewInputRunner : TestScene
         AddChild(window);
         _viewport = new SubViewport { Size = new Vector2I(400, 300) };
         window.AddChild(_viewport);
+        _viewport.Notification((int) NotificationVpMouseEnter); // without the real mouse in it, Godot would drop every mouse motion
         var hud = new Control { Size = new Vector2(400, 300) };
         _viewport.AddChild(hud);
 
@@ -367,6 +374,80 @@ public partial class ViewInputRunner : TestScene
         closing.Free();
     }
 
+    /// <summary>The game must not get the key that closes a UI, or its menu would open again.</summary>
+    private async Task CheckClosingWithInputAsync()
+    {
+        Node parent = _view.GetParent();
+        _view.GrabFocus();
+        Find<Noesis.Button>("First").Focus();
+        CloseWithAnyKey(_view.Root, _view);
+        _game.TakeKeys();
+        Push(new InputEventKey { Keycode = Key.Escape, Pressed = true });
+        string seen = _game.TakeKeys();
+        Check(_view.View == null && seen == "", $"The game received '{seen}' although the UI used that key to close itself.");
+        parent.AddChild(_view);
+        await WaitForFrames(3);
+
+        Find<Noesis.Button>("First").PreviewMouseLeftButtonDown += (_, _) => parent.RemoveChild(_view);
+        await ClickAsync(OnFirst);
+        Check(_view.View == null, "The XAML button did not close its view.");
+        parent.AddChild(_view);
+        await WaitForFrames(3);
+    }
+
+    private static void CloseWithAnyKey(Noesis.UIElement root, Node view) => root.PreviewKeyDown += (_, args) =>
+    {
+        args.Handled = true;
+        view.GetParent().RemoveChild(view);
+    };
+
+    /// <summary>What a scene can set can also change while the view runs.</summary>
+    private async Task CheckChangingPropertiesAsync()
+    {
+        _view.GrabFocus();
+        Move(OnInput);
+        await WaitForFrames(2);
+        Check(_view.MouseDefaultCursorShape == Control.CursorShape.Ibeam, $"The mouse cursor over the XAML text box is {_view.MouseDefaultCursorShape}.");
+        _view.Xaml = OtherXaml;
+        Check(_view.Root.FindName("First") == null, "Another XAML file did not change the page.");
+        Check(_view.Texture != null, "The view was blank while its page changed.");
+        Check(_view.MouseDefaultCursorShape == Control.CursorShape.Arrow, $"The new page has the mouse cursor {_view.MouseDefaultCursorShape} from the page before it.");
+        await WaitForFrames(2);
+
+        _view.Xaml = Xaml;
+        Check(_view.Root.DataContext == null, "The new page was bound to the view model of the page before it.");
+        int clicks = 0;
+        Find<Noesis.Button>("First").Click += (_, _) =>
+        {
+            clicks++;
+            _view.Xaml = OtherXaml;
+        };
+        await WaitForFrames(2);
+        Check(Find<Noesis.TextBlock>("Bound").Text == "from the next view model", "Changing the page lost the view model.");
+        Find<Noesis.TextBox>("Input").Focus();
+        await TapAsync(Key.A, 'a');
+        Check(Find<Noesis.TextBox>("Input").Text == "a", "The new page did not receive the keyboard.");
+        await ClickAsync(OnFirst);
+        Check(clicks == 1 && _view.Root.FindName("First") == null, $"The XAML button that changes the page was clicked {clicks} times.");
+
+        Noesis.FrameworkElement root = _view.Root;
+        _view.Xaml = "res://tests/Smoke/UI/Missing.xaml";
+        Check(TakeErrors().Any(error => error.Contains("Missing.xaml")), "A missing page did not log an error.");
+        Check(_view.Root == root, "A missing page closed the page before it.");
+
+        _view.Xaml = "";
+        Check(_view.View == null && _view.Texture == null, "An empty path did not close the page.");
+        _view.Xaml = Xaml;
+        await WaitForFrames(2);
+        Check(_view.View != null && _view.Texture != null, "The view did not come back after its path was empty.");
+
+        _view.Focusable = false;
+        Check(!_view.HasFocus() && _view.FocusMode == Control.FocusModeEnum.None, "Focusable = false did not take the focus from the view.");
+        _view.Focusable = true;
+        _view.GrabFocus();
+        Check(_view.HasFocus(), "The view cannot take the focus after Focusable = true.");
+    }
+
     private async Task CheckPanelAsync()
     {
         var panel = new NoesisView3D { Name = "Panel", Xaml = Xaml, ViewModel = "from the view model" };
@@ -385,14 +466,73 @@ public partial class ViewInputRunner : TestScene
         int clicks = 0;
         var first = (Noesis.Button) panel.Root.FindName("First");
         first.Click += (_, _) => clicks++;
-        var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true };
-        panel._InputEvent(null, press, panel.ToGlobal(new Vector3(-0.68f, 0.42f, 0f)), Vector3.Back, 0);
+        Vector3 onFirst = panel.ToGlobal(new Vector3(-0.68f, 0.42f, 0f));
+        PressPanel(panel, onFirst, true);
         Check(first.IsPressed, "The mouse did not press the XAML button on the 3D panel.");
         panel.Notification((int) NotificationWMWindowFocusOut);
         await WaitForFrames(2);
         Check(!first.IsPressed && clicks == 0, $"The window lost the focus during a click on the 3D panel: pressed={first.IsPressed}, clicks={clicks}.");
+
+        PressPanel(panel, onFirst, true);
+        RemoveChild(panel);
+        Check(clicks == 0, "The game closed the 3D panel while the mouse button was down, and that clicked the XAML button.");
+        AddChild(panel);
+        await WaitForFrames(3);
+
+        ((Noesis.Button) panel.Root.FindName("First")).Click += (_, _) =>
+        {
+            clicks++;
+            RemoveChild(panel);
+        };
+        PressPanel(panel, onFirst, true);
+        PressPanel(panel, onFirst, false);
+        Check(panel.View == null && clicks == 1, $"The XAML button that closes its 3D panel was clicked {clicks} times.");
+        AddChild(panel);
+        await WaitForFrames(3);
+
+        PressPanel(panel, onFirst, true); // gives the panel the keyboard
+        PressPanel(panel, onFirst, false);
+        CloseWithAnyKey(panel.Root, panel);
+        GetViewport().PushInput(new InputEventKey { Keycode = Key.Escape, Pressed = true });
+        Check(panel.View == null, "The keyboard did not close the 3D panel.");
         panel.Free();
     }
+
+    private async Task CheckChangingPanelPropertiesAsync()
+    {
+        var panel = new NoesisView3D { Xaml = Xaml };
+        AddChild(panel);
+        await WaitForFrames(3);
+        int clicks = 0;
+        ((Noesis.Button) panel.Root.FindName("First")).Click += (_, _) => clicks++;
+
+        panel.PanelSize = new Vector2(3.2f, 0.9f);
+        panel.PixelsPerMeter = 100;
+        panel.Unshaded = false;
+        panel.DoubleSided = true;
+        await WaitForFrames(3);
+        var material = (ShaderMaterial) panel.GetChild<MeshInstance3D>(0).MaterialOverride;
+        var picture = (Texture2D) material.GetShaderParameter(NoesisViewMaterial.Picture);
+        Check(picture.GetSize() == new Vector2(320f, 90f), $"The picture of the 3D panel has {picture.GetSize()} pixels after its size changed.");
+        Check(material.Shader.Code.Contains("cull_disabled") && !material.Shader.Code.Contains("unshaded"), "The 3D panel kept its material.");
+
+        Vector3 onFirst = panel.ToGlobal(new Vector3(-1f, 0.35f, 0f));
+        PressPanel(panel, onFirst, true);
+        PressPanel(panel, onFirst, false);
+        Check(clicks == 1, $"A click on the 3D panel arrived {clicks} times after its size changed.");
+
+        panel.Xaml = OtherXaml;
+        Check(panel.Root.FindName("First") == null, "Another XAML file did not change the page of the 3D panel.");
+        panel.Root.DataContext = "from the page";
+        await WaitForFrames(2);
+        Check(panel.ViewModel is "from the page", $"The new page of the 3D panel has the view model '{panel.ViewModel}' instead of its own.");
+        panel.Xaml = "";
+        Check(panel.View == null && !panel.GetChild<MeshInstance3D>(0).Visible, "An empty path did not close the page of the 3D panel.");
+        panel.Free();
+    }
+
+    private static void PressPanel(NoesisView3D panel, Vector3 position, bool pressed) =>
+        panel._InputEvent(null, new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = pressed }, position, Vector3.Back, 0);
 
     private T Find<T>(string name) where T : class => (T) (object) _view.Root.FindName(name);
 

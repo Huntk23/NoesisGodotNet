@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+- Only `NoesisView`, `NoesisView3D`, `NoesisServer`, and
+  `NoesisRenderingStatus` with its two enums are public now. 1.0 will keep them
+  stable. What the addon needs just for itself is `internal`: `NoesisViewHost`,
+  `NoesisInputMapper`, `NoesisHotReload`, `GodotResourceUtil`, `XamlFile`, the
+  providers for XAML, images and fonts, and the editor plugins. A public class
+  or member of your own that uses one of these types no longer compiles
+- `XamlFile` is no longer in the editor's list of resources to create. It only
+  holds an imported XAML file
+- The README lists all project settings, and every public member has a
+  description
+- `Xaml` changes the page of a running view. The old page stays visible until
+  the new one is drawn, and the `ViewModel` stays as well. If the new page has
+  its own, set it after `Xaml`. Before, nothing happened until the view entered
+  the scene tree again
+- `Focusable`, `PanelSize`, `PixelsPerMeter`, `Unshaded` and `DoubleSided` can
+  change while the game runs, too
+- Added `ReloadXaml()` to `NoesisView3D`
+- A view without a `Xaml` file logs a warning instead of an error, because the
+  game can set it later
+- A view stays visible while a tween or a container changes its size. It was
+  blank until its next frame, so it disappeared during such an animation
+- The game no longer gets the key or gamepad button with which a UI closes
+  itself. With Escape, for example, the menu could open again at once
+- A 3D panel can close itself with a click or a key without an error in the log
+- Closing a 3D panel while a mouse button is down no longer clicks the button
+  under the mouse
+
 ## 1.0.0-beta.1
 
 The first beta of 1.0. It includes the changes of 0.11.0, which was never

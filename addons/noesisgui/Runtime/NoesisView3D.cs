@@ -15,31 +15,84 @@ namespace NoesisGodot;
 [GlobalClass]
 public partial class NoesisView3D : StaticBody3D
 {
-    /// <summary>The XAML file to show: a full path such as "res://UI/MainMenu.xaml", or a path in 'noesis_gui/resources/root'.</summary>
+    /// <summary>
+    /// The XAML file to show: a full path such as "res://UI/MainMenu.xaml", or a path in 'noesis_gui/resources/root'. Set another one to change
+    /// the page of a running view, and the ViewModel after it if the new page has its own. When the file cannot be loaded, the old page stays.
+    /// </summary>
     [Export(PropertyHint.FilePath, "*.xaml")]
-    public string Xaml { get; set; } = "";
+    public string Xaml
+    {
+        get => _xaml;
+        set
+        {
+            if (value != _xaml)
+            {
+                _xaml = value ?? "";
+                ShowXaml();
+            }
+        }
+    }
 
     /// <summary>Panel size in world units (meters).</summary>
     [Export]
-    public Vector2 PanelSize { get; set; } = new(1.6f, 0.9f);
+    public Vector2 PanelSize
+    {
+        get => _panelSize;
+        set
+        {
+            _panelSize = value;
+            UpdateSize();
+        }
+    }
 
     /// <summary>Texture resolution per world unit. 512 → a 1.6x0.9 panel renders at 819x460.</summary>
     [Export(PropertyHint.Range, "64,2048,1")]
-    public int PixelsPerMeter { get; set; } = 512;
+    public int PixelsPerMeter
+    {
+        get => _pixelsPerMeter;
+        set
+        {
+            _pixelsPerMeter = value;
+            UpdateSize();
+        }
+    }
 
     /// <summary>Unshaded (UI-like, ignores lighting). Disable for lit surfaces.</summary>
     [Export]
-    public bool Unshaded { get; set; } = true;
+    public bool Unshaded
+    {
+        get => _unshaded;
+        set
+        {
+            _unshaded = value;
+            UpdateMaterial();
+        }
+    }
 
     /// <summary>Render the back face too.</summary>
     [Export]
-    public bool DoubleSided { get; set; }
+    public bool DoubleSided
+    {
+        get => _doubleSided;
+        set
+        {
+            _doubleSided = value;
+            UpdateMaterial();
+        }
+    }
 
     private static NoesisView3D _keyboardOwner;
 
+    private string _xaml = "";
+    private Vector2 _panelSize = new(1.6f, 0.9f);
+    private int _pixelsPerMeter = 512;
+    private bool _unshaded = true;
+    private bool _doubleSided;
     private readonly NoesisViewHost _host = new();
     private readonly NoesisKeyRouter _keys = new();
-    private MeshInstance3D _meshInstance;
+    private readonly QuadMesh _mesh = new();
+    private readonly BoxShape3D _shape = new();
+    private MeshInstance3D _meshInstance; // null before _Ready
     private ShaderMaterial _material;
     private Texture2D _picture;
     private Vector2I _pixelSize;
@@ -56,14 +109,21 @@ public partial class NoesisView3D : StaticBody3D
         Middle = 4,
     }
 
+    /// <summary>WPF-style DataContext for the root element. Accepts any CLR object (INotifyPropertyChanged recommended).
+    /// Can be set before or after _Ready.</summary>
     public object ViewModel
     {
         get => _host.ViewModel;
         set => _host.ViewModel = value;
     }
 
+    /// <summary>The underlying Noesis view (input, timers). Null as long as Root is null.</summary>
     public Noesis.View View => _host.View;
 
+    /// <summary>
+    /// The root element of the loaded XAML. Null outside of the scene tree, and when the view could not start, for example because the XAML file
+    /// is missing. A reload creates a new one.
+    /// </summary>
     public Noesis.FrameworkElement Root => _host.Root;
 
     /// <summary>The selected render backend and why it was selected.</summary>
@@ -71,23 +131,11 @@ public partial class NoesisView3D : StaticBody3D
 
     public override void _Ready()
     {
-        _pixelSize = new Vector2I(Mathf.Max((int) (PanelSize.X * PixelsPerMeter), 1), Mathf.Max((int) (PanelSize.Y * PixelsPerMeter), 1));
-
-        _material = NoesisViewMaterial.CreateForPanel(Unshaded, DoubleSided);
-
-        _meshInstance = new MeshInstance3D
-        {
-            Mesh = new QuadMesh { Size = PanelSize },
-            MaterialOverride = _material,
-            Visible = false,
-        };
+        _meshInstance = new MeshInstance3D { Mesh = _mesh, Visible = false };
         AddChild(_meshInstance);
-
-        var collision = new CollisionShape3D
-        {
-            Shape = new BoxShape3D { Size = new Vector3(PanelSize.X, PanelSize.Y, 0.01f) },
-        };
-        AddChild(collision);
+        AddChild(new CollisionShape3D { Shape = _shape });
+        UpdateSize();
+        UpdateMaterial();
 
         InputRayPickable = true;
 
@@ -103,28 +151,70 @@ public partial class NoesisView3D : StaticBody3D
             }
         };
 
-        StartView();
+        ShowXaml();
     }
 
-    public override void _EnterTree()
-    {
-        // _Ready runs only once, so load the view again when the node comes back into the tree.
-        if (IsNodeReady())
-        {
-            StartView();
-        }
-    }
+    // _Ready runs only once, so load the view again when the node comes back into the tree.
+    public override void _EnterTree() => ShowXaml();
 
-    private void StartView()
+    /// <summary>Starts, changes or stops the view, so that it shows what the property names. Before _Ready and outside of the tree it waits.</summary>
+    private void ShowXaml()
     {
-        if (!_host.Init(Xaml, _pixelSize, Name))
+        if (_meshInstance == null || !IsInsideTree())
         {
             return;
         }
 
-        // GL-backed outputs use bottom-up row order; flip while sampling instead of copying rows on the CPU.
+        if (!_host.IsValid)
+        {
+            if (_host.Init(Xaml, _pixelSize, Name))
+            {
+                // GL-backed outputs use bottom-up row order; flip while sampling instead of copying rows on the CPU.
+                _material.SetShaderParameter(NoesisViewMaterial.Flipped, _host.OutputIsFlipped);
+            }
+        }
+        else if (Xaml == "")
+        {
+            StopView();
+        }
+        else if (Xaml != _host.Xaml)
+        {
+            _host.ChangeXaml(Xaml);
+        }
+    }
+
+    /// <summary>Reloads the XAML document and rebuilds the view, preserving the ViewModel.</summary>
+    public void ReloadXaml()
+    {
+        if (_host.IsValid)
+        {
+            _host.ReloadXaml();
+        }
+        else
+        {
+            ShowXaml(); // it could not start before
+        }
+    }
+
+    private void UpdateSize()
+    {
+        _pixelSize = new Vector2I(Mathf.Max((int) (PanelSize.X * PixelsPerMeter), 1), Mathf.Max((int) (PanelSize.Y * PixelsPerMeter), 1));
+        _mesh.Size = PanelSize;
+        _shape.Size = new Vector3(PanelSize.X, PanelSize.Y, 0.01f);
+        _host.Resize(_pixelSize);
+    }
+
+    private void UpdateMaterial()
+    {
+        if (_meshInstance == null)
+        {
+            return; // _Ready calls this again
+        }
+
+        _material = NoesisViewMaterial.CreateForPanel(Unshaded, DoubleSided);
         _material.SetShaderParameter(NoesisViewMaterial.Flipped, _host.OutputIsFlipped);
-        _meshInstance.Visible = false; // until there is a frame to show; without a texture the panel would be plain white
+        _material.SetShaderParameter(NoesisViewMaterial.Picture, _picture);
+        _meshInstance.MaterialOverride = _material;
     }
 
     public override void _Process(double delta)
@@ -140,7 +230,6 @@ public partial class NoesisView3D : StaticBody3D
         if (_host.RenderFrame())
         {
             ShowPicture(_host.Texture);
-            _meshInstance.Visible = true;
         }
     }
 
@@ -150,6 +239,7 @@ public partial class NoesisView3D : StaticBody3D
         {
             _picture = picture;
             _material.SetShaderParameter(NoesisViewMaterial.Picture, picture);
+            _meshInstance.Visible = picture != null; // without a picture the panel would be plain white
         }
     }
 
@@ -219,9 +309,10 @@ public partial class NoesisView3D : StaticBody3D
             return;
         }
 
+        Viewport viewport = GetViewport(); // before the UI can close the panel, for example with Escape
         if (_keys.Forward(_host.View, @event))
         {
-            GetViewport().SetInputAsHandled();
+            viewport.SetInputAsHandled();
         }
     }
 
@@ -278,23 +369,10 @@ public partial class NoesisView3D : StaticBody3D
 
         _host.View.MouseButtonUp(_lastPointerPosition.X, _lastPointerPosition.Y, noesisButton);
         _capturedMouseButtons &= ~captured;
-        if (_capturedMouseButtons == CapturedMouseButtons.None && !_hovered)
+        if (_capturedMouseButtons == CapturedMouseButtons.None && !_hovered && _host.IsValid) // the click can close the panel
         {
             NoesisInputMapper.MouseLeave(_host.View); // the drag ended outside the panel
         }
-    }
-
-    private void ReleaseAllCapturedButtons()
-    {
-        if (!_host.IsValid)
-        {
-            _capturedMouseButtons = CapturedMouseButtons.None;
-            return;
-        }
-
-        ReleaseCapturedButton(CapturedMouseButtons.Left, Noesis.MouseButton.Left);
-        ReleaseCapturedButton(CapturedMouseButtons.Right, Noesis.MouseButton.Right);
-        ReleaseCapturedButton(CapturedMouseButtons.Middle, Noesis.MouseButton.Middle);
     }
 
     private static CapturedMouseButtons ToCapturedButton(MouseButton button) => button switch
@@ -343,18 +421,20 @@ public partial class NoesisView3D : StaticBody3D
 
     public override void _ExitTree()
     {
+        StopView();
+        ResetCursor();
+    }
+
+    private void StopView()
+    {
         if (_keyboardOwner == this)
         {
             _keyboardOwner = null;
         }
 
-        ResetCursor();
-        ReleaseAllCapturedButtons();
+        _capturedMouseButtons = CapturedMouseButtons.None; // without a release, because that would click the button under the mouse
         _host.Dispose();
         _keys.Reset();
-        if (_material != null)
-        {
-            ShowPicture(null);
-        }
+        ShowPicture(null);
     }
 }
