@@ -1,0 +1,48 @@
+name: Wait for a Mac
+
+# GitHub has too few Macs. It cancels a job that got none within 15 minutes, and no setting makes it wait longer. This workflow starts such
+# jobs again, each time for another 15 minutes, until a Mac is free. A release then goes on by itself.
+on:
+  workflow_run:
+    workflows: [Build, Release]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry:
+    name: Start the jobs again that got no Mac
+    # 24 attempts are 6 hours.
+    if: ${{ github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 24 }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the jobs again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          COMMIT: ${{ github.event.workflow_run.head_sha }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          BRANCH_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: |
+          # A job that got no computer is cancelled and has no runner. If any other job failed, a person has to look at it first.
+          only_waited=$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" --jq '
+            [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+            | length > 0 and all(.conclusion == "cancelled" and .runner_id == 0)')
+          if [ "$only_waited" != true ]; then
+            echo "A job failed for another reason, so nothing is started again."
+            exit
+          fi
+
+          # Nobody needs the result anymore after a newer commit, or when the branch was merged and deleted.
+          newest=$(gh api "repos/$BRANCH_REPO/commits/$BRANCH" --jq .sha || true)
+          if [ "$newest" != "$COMMIT" ]; then
+            echo "$BRANCH no longer points to $COMMIT, so nothing is started again."
+            exit
+          fi
+
+          gh api --method POST "repos/$GH_REPO/actions/runs/$RUN/rerun-failed-jobs" --silent
+          echo "Started again, as attempt $((ATTEMPT + 1))."
