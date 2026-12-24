@@ -52,9 +52,16 @@ for ($index = $sectionStart; $index -lt $lines.Length; $index++) {
     }
 }
 
+# GitHub shows every line break of a release note, so each paragraph and each list item goes on one line.
 $section = [System.Collections.Generic.List[string]]::new()
 for ($index = $sectionStart; $index -lt $sectionEnd; $index++) {
-    $section.Add($lines[$index])
+    $line = $lines[$index]
+    $previous = if ($section.Count -gt 0) { $section[$section.Count - 1] } else { '' }
+    if ($line -match '^\s*(?:$|#{1,6}\s|[-*+]\s|\d+\.\s)' -or $previous -match '^\s*(?:$|#{1,6}\s)') {
+        $section.Add($line)
+    } else {
+        $section[$section.Count - 1] = "$previous $($line.Trim())"
+    }
 }
 
 while ($section.Count -gt 0 -and [string]::IsNullOrWhiteSpace($section[0])) {
@@ -75,11 +82,9 @@ $releaseNotes.AddRange($section)
 $releaseNotes.Add('')
 $releaseNotes.Add('## Installation')
 $releaseNotes.Add('')
-$releaseNotes.Add('Unzip the archive into the root of your Godot .NET project. Everything in')
-$releaseNotes.Add('it goes into `addons/noesisgui/`. Add the `Noesis.GUI` and')
-$releaseNotes.Add('`Noesis.App.Theme` NuGet packages and `<UseRidGraph>true</UseRidGraph>` to')
-$releaseNotes.Add('your project, build it, and enable the plugin. Full instructions are in')
-$releaseNotes.Add('`addons/noesisgui/README.md`.')
+$releaseNotes.Add('Unzip the archive into the root of your Godot .NET project. Everything in it goes into `addons/noesisgui/`. ' +
+    'Add the `Noesis.GUI` and `Noesis.App.Theme` NuGet packages and `<UseRidGraph>true</UseRidGraph>` to your project, ' +
+    'build it, and enable the plugin. Full instructions are in `addons/noesisgui/README.md`.')
 
 $resolvedOutputPath = if ([System.IO.Path]::IsPathRooted($OutputPath)) {
     $OutputPath
