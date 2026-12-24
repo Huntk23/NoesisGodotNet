@@ -68,6 +68,7 @@ jobs:
           - name: Linux, OpenGL with Wayland
             os: ubuntu-latest
             arguments: --display-driver wayland --rendering-method gl_compatibility
+            packages: weston
           - name: Linux, headless
             os: ubuntu-latest
             arguments: --headless
@@ -111,19 +112,22 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # The runners have no GPU, so Mesa renders in software.
+      # The runners have no GPU, so Mesa renders in software. A download of packages sometimes hangs for minutes, so it gets a time limit.
       - name: Install a virtual display and software graphics drivers
         if: runner.os == 'Linux'
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libegl1 libgles2
+          packages="xvfb mesa-vulkan-drivers libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libegl1 libgles2 ${{ matrix.packages }}"
+          for attempt in 1 2 3; do
+            sudo timeout 90 apt-get update && sudo timeout 90 apt-get install -y --download-only $packages && break
+          done
+          sudo apt-get install -y $packages
           Xvfb :99 -screen 0 1280x720x24 &
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
 
       - name: Start a virtual Wayland display
         if: ${{ contains(matrix.arguments, 'wayland') }}
         run: |
-          sudo apt-get install -y weston
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/wayland"
           mkdir -m 700 "$XDG_RUNTIME_DIR"
           weston --backend=headless --renderer=gl --width=1280 --height=720 --socket=wayland-99 --idle-time=0 &
