@@ -31,8 +31,11 @@ internal interface INoesisRenderBackend : IDisposable
     /// <summary>The rendered frame. It stays the same object when the size changes.</summary>
     Godot.Texture2D Texture { get; }
 
-    /// <summary>Calls View.Update() with the right OpenGL context. Event handlers run in there, and Noesis can release textures.</summary>
-    void Update(Noesis.View view, double time);
+    /// <summary>
+    /// Calls View.Update() with the right OpenGL context. Event handlers run in there, and Noesis can release textures. Returns false when the UI
+    /// did not change.
+    /// </summary>
+    bool Update(Noesis.View view, double time);
 
     /// <summary>False when drawing now would be useless, for example because Godot has not shown the previous frame yet.</summary>
     bool CanDraw { get; }

@@ -196,8 +196,9 @@ internal sealed class NoesisViewHost : IDisposable
 
         Noesis.View view = View;
         Vector2I size = _size;
-        _backend.Update(view, _seconds);
-        if (view == View) // an event handler in the UI can close or reload the view
+        bool changed = _backend.Update(view, _seconds);
+        _hasChanges |= changed; // in two steps, because an event handler in the UI can set it as well
+        if (_hasChanges && view == View) // an event handler can also close or reload the view
         {
             DrawChanges(size);
         }
@@ -214,12 +215,11 @@ internal sealed class NoesisViewHost : IDisposable
             _drawnSize = size;
         }
 
-        bool draw;
+        bool draw = _backend.CanDraw;
         _backend.BeginContext();
         try
         {
-            _hasChanges |= View.Renderer.UpdateRenderTree();
-            draw = _hasChanges && _backend.CanDraw;
+            View.Renderer.UpdateRenderTree();
             if (draw)
             {
                 _backend.Draw(View.Renderer);

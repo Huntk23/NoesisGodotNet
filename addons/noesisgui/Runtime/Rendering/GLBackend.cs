@@ -48,21 +48,20 @@ internal abstract class GLBackend : INoesisRenderBackend
 
     public void EndContext() => _context.End();
 
-    public void Update(Noesis.View view, double time)
+    public bool Update(Noesis.View view, double time)
     {
         if (_context.IsSharedWithGodot)
         {
             // Event handlers may create textures, meshes and viewports for the game, and Godot's context has to be current for that. It is also
             // fine for the textures that Noesis deletes, because both contexts have the same ones.
-            view.Update(time);
-            return;
+            return view.Update(time);
         }
 
         // Godot does not use this kind of OpenGL, so event handlers do not mind.
         BeginContext();
         try
         {
-            view.Update(time);
+            return view.Update(time);
         }
         finally
         {
