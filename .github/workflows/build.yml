@@ -61,6 +61,7 @@ jobs:
           - name: Linux, Vulkan
             os: ubuntu-latest
             arguments: --rendering-method forward_plus
+            export: true
           - name: Linux, OpenGL
             os: ubuntu-latest
             arguments: --rendering-method gl_compatibility
@@ -82,12 +83,20 @@ jobs:
           - name: Windows, Direct3D 12
             os: windows-latest
             arguments: --rendering-driver d3d12
+            export: true
+          - name: Windows, Direct3D 12 with Noesis 4.0
+            os: windows-latest
+            arguments: --rendering-driver d3d12
+            noesis: 4.0.1.18263
+            noesis_theme: 4.0.1
+            export: true
           # GitHub has few Macs with Apple Silicon. A second job for them often gets none in time and is cancelled, so this one also runs
           # the unit tests.
           - name: macOS, Metal
             os: macos-15
             arguments: --rendering-driver metal
             unit_tests: true
+            export: true
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -171,6 +180,39 @@ jobs:
         if: ${{ !cancelled() && steps.import.outcome == 'success' }}
         timeout-minutes: 3
         run: '"$GODOT" --path . ${{ matrix.arguments }} res://tests/Smoke/TextureRunner.tscn ${{ matrix.test_arguments }}'
+
+      - name: Install the export templates of Godot
+        id: templates
+        if: ${{ !cancelled() && steps.import.outcome == 'success' && matrix.export }}
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $archive = "$env:RUNNER_TEMP/templates.tpz"
+          curl -fsSL --retry 3 -o $archive "https://github.com/godotengine/godot/releases/download/$env:GODOT_VERSION/Godot_v$($env:GODOT_VERSION)_mono_export_templates.tpz"
+          $data = @{ Linux = "$HOME/.local/share/godot"; Windows = "$env:APPDATA/Godot"; macOS = "$HOME/Library/Application Support/Godot" }[$env:RUNNER_OS]
+          $folder = New-Item -ItemType Directory "$data/export_templates/$($env:GODOT_VERSION.Replace('-', '.')).mono"
+          # The archive also has the templates for phones and for other processors.
+          $names = 'version.txt', 'linux_release.x86_64', 'windows_release_x86_64.exe', 'windows_release_x86_64_console.exe', 'macos.zip'
+          [System.IO.Compression.ZipFile]::OpenRead($archive).Entries | Where-Object Name -in $names | ForEach-Object {
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($_, "$folder/$($_.Name)")
+          }
+
+      - name: Export a game with the release package and start it many times
+        if: ${{ !cancelled() && steps.templates.outcome == 'success' }}
+        timeout-minutes: 15
+        shell: pwsh
+        run: >
+          ./scripts/Test-ExportedGame.ps1 -Godot $env:GODOT -OutputDirectory $env:RUNNER_TEMP/export
+          -NoesisVersion '${{ matrix.noesis }}' -NoesisThemeVersion '${{ matrix.noesis_theme }}' -RenderingArguments '${{ matrix.arguments }}'
+
+      # A virtual computer has no gamepad, touch screen or trackpad. For these, a person starts the game on a real one.
+      - name: Keep the game for tests by hand
+        if: ${{ !cancelled() && steps.templates.outcome == 'success' && runner.os != 'Linux' && !matrix.noesis }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Test game (${{ runner.os }})
+          path: ${{ runner.temp }}/export/game
+          retention-days: 14
 
   package:
     name: Verify release package
