@@ -7,6 +7,15 @@
 - Text boxes work with input methods (IME), for example for Chinese, Japanese
   and Korean. On Linux, letters with accents that take two keys, such as é, come
   out right now, too, also in passwords. The accent was missing before
+- Text boxes know the shortcuts of a Mac: Cmd+C, Cmd+V, Cmd+A and so on, and
+  Option or Cmd with the arrow keys
+- Two fingers on a trackpad scroll the UI, also on macOS and on Linux with
+  Wayland
+- A tap on a touch screen counts once. The UI got it as a touch and as a mouse
+  click, so a drop-down closed again at once
+- When the mouse wheel turns fast, every step counts. Noesis 3.2 scrolled only
+  once per frame
+- The mouse wheel no longer takes the focus from another control
 - Only `NoesisView`, `NoesisView3D`, `NoesisServer`, and
   `NoesisRenderingStatus` with its two enums are public now. 1.0 will keep them
   stable. What the addon needs just for itself is `internal`: `NoesisViewHost`,

@@ -45,10 +45,11 @@ internal sealed class NoesisKeyRouter
                     return true;
                 }
 
-                bool used = KeyDown(view, nsKey);
+                bool isMacText = NoesisInputMapper.HasMacKeyboard && view.Content.Keyboard.FocusedElement is Noesis.TextBox or Noesis.PasswordBox;
+                bool used = isMacText ? MacKeyDown(view, nsKey, key) : KeyDown(view, nsKey);
 
-                // Text input (TextBox etc.)
-                if (key.Unicode != 0 && InputMethod.Type(view, (uint) key.Unicode))
+                // Text input (TextBox etc.). On a Mac, Cmd+A comes with an 'a' that nobody wants to type.
+                if (key.Unicode != 0 && !(isMacText && key.MetaPressed) && InputMethod.Type(view, (uint) key.Unicode))
                 {
                     _usedKeys.Add(nsKey);
                     used = true;
@@ -112,6 +113,40 @@ internal sealed class NoesisKeyRouter
         }
 
         return used;
+    }
+
+    /// <summary>Presses the keys that Noesis has for a shortcut of the Mac, and then goes back to those that the player holds.</summary>
+    private bool MacKeyDown(Noesis.View view, Noesis.Key key, InputEventKey e)
+    {
+        bool ctrlIsDown = e.MetaPressed || e.CtrlPressed; // MapKey() makes both of them Ctrl
+        (Noesis.Key shortcut, bool ctrl, bool shift) = NoesisInputMapper.MapMacShortcut(key, e.MetaPressed, e.AltPressed, e.CtrlPressed, e.ShiftPressed);
+        ChangeKey(view, Noesis.Key.LeftCtrl, ctrlIsDown, ctrl);
+        ChangeKey(view, Noesis.Key.LeftShift, e.ShiftPressed, shift);
+        bool used = KeyDown(view, shortcut);
+        if (shortcut != key)
+        {
+            KeyUp(view, shortcut);
+            if (used)
+            {
+                _usedKeys.Add(key);
+            }
+        }
+
+        ChangeKey(view, Noesis.Key.LeftCtrl, ctrl, ctrlIsDown);
+        ChangeKey(view, Noesis.Key.LeftShift, shift, e.ShiftPressed);
+        return used;
+
+        static void ChangeKey(Noesis.View view, Noesis.Key key, bool isDown, bool down)
+        {
+            if (down && !isDown)
+            {
+                view.KeyDown(key);
+            }
+            else if (isDown && !down)
+            {
+                view.KeyUp(key);
+            }
+        }
     }
 
     private bool KeyUp(Noesis.View view, Noesis.Key key)

@@ -331,16 +331,24 @@ public partial class NoesisView3D : StaticBody3D
         }
     }
 
-    /// <summary>Keyboard and gamepad for the focused panel (neither is position-based, so they don't come through ray picking).</summary>
+    /// <summary>Keyboard and gamepad for the focused panel, and scrolling on a trackpad for the one under the mouse. Ray picking does not deliver these.</summary>
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (_keyboardOwner != this || !_host.IsValid)
+        if (!_host.IsValid)
         {
             return;
         }
 
         Viewport viewport = GetViewport(); // before the UI can close the panel, for example with Escape
-        if (_keys.Forward(_host.View, @event))
+        if (@event is InputEventPanGesture pan)
+        {
+            if (_hovered)
+            {
+                NoesisInputMapper.Pan(_host.View, pan, _lastPointerPosition);
+                viewport.SetInputAsHandled();
+            }
+        }
+        else if (_keyboardOwner == this && _keys.Forward(_host.View, @event))
         {
             viewport.SetInputAsHandled();
         }

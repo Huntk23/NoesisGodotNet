@@ -53,6 +53,20 @@ public sealed class NoesisInputMapperTests
     }
 
     [Theory]
+    [InlineData(Noesis.Key.Left, true, false, false, Noesis.Key.Home, false, false)] // Cmd: the ends of the line
+    [InlineData(Noesis.Key.Right, true, false, true, Noesis.Key.End, false, true)]
+    [InlineData(Noesis.Key.Left, false, true, true, Noesis.Key.Left, true, true)] // Option: words
+    [InlineData(Noesis.Key.Back, false, true, false, Noesis.Key.Back, true, false)]
+    [InlineData(Noesis.Key.Z, true, false, true, Noesis.Key.Y, true, false)] // redo
+    [InlineData(Noesis.Key.Z, true, false, false, Noesis.Key.Z, true, false)] // undo
+    [InlineData(Noesis.Key.Left, false, false, true, Noesis.Key.Left, false, true)]
+    [InlineData(Noesis.Key.L, false, true, false, Noesis.Key.L, false, false)] // Option+L is an @ on a German Mac
+    public void MapMacShortcut_FindsTheKeysOfNoesis(Noesis.Key key, bool cmd, bool option, bool shift, Noesis.Key expected, bool expectedCtrl, bool expectedShift)
+    {
+        Assert.Equal((expected, expectedCtrl, expectedShift), NoesisInputMapper.MapMacShortcut(key, cmd, option, false, shift));
+    }
+
+    [Theory]
     [MemberData(nameof(JoyButtonCases))]
     public void MapJoyButton_MapsNavigationControls(JoyButton button, Noesis.Key expected)
     {

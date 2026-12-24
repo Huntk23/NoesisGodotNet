@@ -150,6 +150,7 @@ public sealed class InventoryViewModel(Texture2D icon, SubViewport character)
   off `Focusable` on the node for a HUD that should never take the keyboard.
 - Text boxes work with the input method (IME) of the player, for example for Chinese, Japanese and Korean. As in WPF, a word
   is already part of `Text` while the player composes it.
+- On a Mac, Cmd counts as Ctrl for the UI, in the shortcuts of text boxes and also in your own `KeyBinding`s.
 - In a paused game, a view stands still and takes no input, like any other node. Set its `ProcessMode` to `Always` or
   `When Paused` for a pause menu. `Engine.TimeScale` does not change the speed of the UI.
 - The UI is rendered at the size it has on screen, so it stays sharp with the `canvas_items` stretch mode.

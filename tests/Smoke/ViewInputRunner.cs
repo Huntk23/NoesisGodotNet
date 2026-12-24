@@ -37,8 +37,10 @@ public partial class ViewInputRunner : TestScene
         CheckNodeSettings();
         await CreateViewAsync();
         await CheckMouseAsync();
+        await CheckTouchAsync();
         await CheckKeyboardAsync();
         await CheckClipboardAsync();
+        await CheckMacShortcutsAsync();
         await CheckInputMethodAsync();
         await CheckMissingReleaseAsync("The window lost the focus", () => _viewport.PropagateNotification((int) NotificationWMWindowFocusOut), () => _viewport.PropagateNotification((int) NotificationWMWindowFocusIn));
         await CheckMissingReleaseAsync("The game was paused", () => GetTree().Paused = true, () => GetTree().Paused = false);
@@ -139,10 +141,80 @@ public partial class ViewInputRunner : TestScene
         await WaitForFrames(5);
         Check(!choice.IsDropDownOpen && _clicksBehind == 1, $"Clicking beside an open drop-down: open={choice.IsDropDownOpen}, clicks behind the view={_clicksBehind}.");
 
-        Push(new InputEventMouseButton { Position = OnScroller, ButtonIndex = MouseButton.WheelDown, Pressed = true, Factor = 1f });
-        Push(new InputEventMouseButton { Position = OnScroller, ButtonIndex = MouseButton.WheelDown, Pressed = false, Factor = 1f });
+        _buttonBehind.GrabFocus();
+        long drawnFrames = _view.Host.DrawnFrames;
+        foreach (bool pressed in new[] { true, false, true, false })
+        {
+            Push(new InputEventMouseButton { Position = OnScroller, ButtonIndex = MouseButton.WheelDown, Pressed = pressed, Factor = 1f });
+        }
+
         float offset = await WaitForScrollingAsync(Find<Noesis.ScrollViewer>("Scroller"));
-        Check(Mathf.IsEqualApprox(offset, 48f, 0.5f), $"One wheel notch scrolled {offset} units instead of 48 (three lines).");
+        Check(Mathf.IsEqualApprox(offset, 96f, 0.5f), $"Two notches of the mouse wheel in one frame scrolled {offset} units instead of 96 (six lines).");
+        Check(_view.Host.DrawnFrames > drawnFrames, "The view did not draw what it had scrolled.");
+        Check(_buttonBehind.HasFocus(), "The mouse wheel took the focus from another control.");
+
+        Push(new InputEventPanGesture { Position = OnScroller, Delta = new Vector2(0f, 10f) });
+        Push(new InputEventPanGesture { Position = OnScroller, Delta = new Vector2(0f, 10f) });
+        offset = await WaitForScrollingAsync(Find<Noesis.ScrollViewer>("Scroller")) - offset;
+        Check(Mathf.IsEqualApprox(offset, 20f, 0.5f), $"Two fingers that moved 20 units on a trackpad scrolled {offset} units.");
+    }
+
+    /// <summary>Godot reports a finger twice, as a touch and as the left mouse button. For the UI it must be one finger.</summary>
+    private async Task CheckTouchAsync()
+    {
+        int clicks = 0;
+        Find<Noesis.Button>("First").Click += (_, _) => clicks++;
+        await TouchAsync(OnFirst);
+        Check(clicks == 1, $"A tap clicked the XAML button {clicks} times.");
+
+        var choice = Find<Noesis.ComboBox>("Choice");
+        await TouchAsync(OnChoice);
+        await WaitForFrames(5);
+        Check(choice.IsDropDownOpen, "A tap on the combo box did not leave it open.");
+        await TouchAsync(OnChoice);
+        await WaitForFrames(5);
+        Check(!choice.IsDropDownOpen, "A second tap on the combo box did not close it.");
+
+        // A project setting that tests touch input with the mouse. Here the mouse event is the real one, and all of it happens in one frame.
+        _view.ReleaseFocus();
+        await WaitForFrames(2);
+        Input.EmulateTouchFromMouse = true;
+        foreach (bool pressed in new[] { true, false })
+        {
+            Push(new InputEventScreenTouch { Device = (int) InputEvent.DeviceIdEmulation, Position = OnChoice, Pressed = pressed });
+            Press(OnChoice, pressed);
+        }
+
+        Input.EmulateTouchFromMouse = false;
+        await WaitForFrames(5);
+        Check(choice.IsDropDownOpen, "A mouse click that stands for a tap did not leave the combo box open.");
+        choice.IsDropDownOpen = false;
+        await WaitForFrames(5);
+
+        // Another project setting stops the mouse events for touches.
+        _view.ReleaseFocus();
+        await WaitForFrames(2);
+        Push(new InputEventScreenTouch { Position = OnInput, Pressed = true });
+        Push(new InputEventScreenTouch { Position = OnInput, Pressed = false });
+        await WaitForFrames(2);
+        Check(_view.HasFocus() && Find<Noesis.TextBox>("Input").IsKeyboardFocused, "A tap on the text box did not give it the keyboard.");
+
+        var scroller = Find<Noesis.ScrollViewer>("Scroller");
+        scroller.PanningMode = Noesis.PanningMode.VerticalOnly;
+        scroller.ScrollToVerticalOffset(0f);
+        Touch(OnScroller, true);
+        for (var step = 1; step <= 5; step++)
+        {
+            await WaitForFrames(1);
+            Vector2 position = OnScroller - new Vector2(0f, step * 8f);
+            Push(new InputEventMouseMotion { Device = (int) InputEvent.DeviceIdEmulation, Position = position, GlobalPosition = position, ButtonMask = MouseButtonMask.Left });
+            Push(new InputEventScreenDrag { Position = position });
+        }
+
+        await WaitForFrames(2);
+        Check(scroller.VerticalOffset is > 10f and <= 40f, $"A finger that moved 40 units scrolled the content by {scroller.VerticalOffset}.");
+        Touch(OnScroller - new Vector2(0f, 40f), false);
+        await WaitForScrollingAsync(scroller); // a tap would only stop it
     }
 
     /// <summary>Returns where the content comes to rest. Noesis 4 scrolls smoothly, and how many frames that takes depends on the computer.</summary>
@@ -190,10 +262,10 @@ public partial class ViewInputRunner : TestScene
         Check(_game.TakeKeys() == "F8 down, F8 up", "A function key did not reach the game while a text box had focus.");
     }
 
-    /// <summary>Noesis has no clipboard on Linux, so the shortcuts in text boxes come from the addon there.</summary>
+    /// <summary>On Linux and macOS, the shortcuts in text boxes come from the addon.</summary>
     private async Task CheckClipboardAsync()
     {
-        if (!OperatingSystem.IsLinux() || !DisplayServer.HasFeature(DisplayServer.Feature.Clipboard))
+        if (OperatingSystem.IsWindows() || !DisplayServer.HasFeature(DisplayServer.Feature.Clipboard))
         {
             return;
         }
@@ -224,6 +296,54 @@ public partial class ViewInputRunner : TestScene
         Check(seen == "", $"The game saw keys that copied or pasted text: '{seen}'.");
         input.Text = "";
         DisplayServer.ClipboardSet(previous);
+    }
+
+    /// <summary>The keys that a Mac has for text. The events look like those that Godot sends there, so this runs on every system.</summary>
+    private async Task CheckMacShortcutsAsync()
+    {
+        var input = Find<Noesis.TextBox>("Input");
+        input.Text = "one two three";
+        input.Focus();
+        input.Select(0, 0);
+        input.CaretIndex = 13;
+        NoesisInputMapper.HasMacKeyboard = true;
+
+        await CheckAsync("Option+Left", Key.Left, "one two three", 8, option: true);
+        await CheckAsync("Option+Shift+Left", Key.Left, "one two three", 4, 4, option: true, shift: true);
+        await CheckAsync("Cmd+Right", Key.Right, "one two three", 13, cmd: true);
+        await CheckAsync("Option+Backspace", Key.Backspace, "one two ", 8, option: true);
+        await CheckAsync("Cmd+Left", Key.Left, "one two ", 0, cmd: true);
+        await CheckAsync("Cmd+Shift+Right", Key.Right, "one two ", 0, 8, cmd: true, shift: true);
+        await CheckAsync("Right", Key.Right, "one two ", 8);
+        await CheckAsync("Cmd+A", Key.A, "one two ", 0, 8, cmd: true);
+        await CheckAsync("Cmd+J", Key.J, "one two ", 0, 8, cmd: true, isUsed: false);
+        await CheckAsync("J", Key.J, "j", 1);
+        if (typeof(Noesis.TextBox).GetMethod("Undo") != null) // since Noesis 4
+        {
+            await CheckAsync("Cmd+Z", Key.Z, "one two ", 0, 8, cmd: true);
+            await CheckAsync("Cmd+Shift+Z", Key.Z, "j", 1, cmd: true, shift: true);
+        }
+
+        NoesisInputMapper.HasMacKeyboard = OperatingSystem.IsMacOS();
+        input.Text = "";
+        return;
+
+        async Task CheckAsync(string shortcut, Key key, string text, int start, int length = 0, bool cmd = false, bool option = false, bool shift = false, bool isUsed = true)
+        {
+            List<Key> modifiers = [.. cmd ? [Key.Meta] : Array.Empty<Key>(), .. option ? [Key.Alt] : Array.Empty<Key>(), .. shift ? [Key.Shift] : Array.Empty<Key>()];
+            modifiers.ForEach(modifier => Push(new InputEventKey { Keycode = modifier, Pressed = true }));
+            uint character = key is >= Key.A and <= Key.Z ? (uint) key + 32 : 0; // Godot sends one with Cmd+A, too
+            Push(new InputEventKey { Keycode = key, Unicode = character, Pressed = true, MetaPressed = cmd, AltPressed = option, ShiftPressed = shift });
+            Push(new InputEventKey { Keycode = key, Pressed = false, MetaPressed = cmd, AltPressed = option, ShiftPressed = shift });
+            modifiers.ForEach(modifier => Push(new InputEventKey { Keycode = modifier, Pressed = false }));
+            await WaitForFrames(1);
+
+            Check((input.Text, input.SelectionStart, input.SelectionLength) == (text, start, length),
+                $"{shortcut} on a Mac gave '{input.Text}' with a selection of {input.SelectionLength} at {input.SelectionStart} instead of '{text}' with {length} at {start}.");
+            Check(input.Keyboard.Modifiers == Noesis.ModifierKeys.None, $"After {shortcut} on a Mac, the UI thinks that {input.Keyboard.Modifiers} is still held.");
+            string seen = _game.TakeKeys();
+            Check(seen.Contains($"{key} ") != isUsed, $"The game saw '{seen}' of {shortcut} on a Mac, which the text box {(isUsed ? "used" : "did not use")}.");
+        }
     }
 
     /// <summary>
@@ -586,6 +706,12 @@ public partial class ViewInputRunner : TestScene
         parent.AddChild(_view);
         await WaitForFrames(3);
 
+        Find<Noesis.ScrollViewer>("Scroller").PreviewMouseWheel += (_, _) => parent.RemoveChild(_view);
+        Push(new InputEventMouseButton { Position = OnScroller, ButtonIndex = MouseButton.WheelDown, Pressed = true, Factor = 1f });
+        Check(_view.View == null, "The mouse wheel did not close the UI.");
+        parent.AddChild(_view);
+        await WaitForFrames(3);
+
         Find<Noesis.Button>("First").PreviewMouseLeftButtonDown += (_, _) => parent.RemoveChild(_view);
         await ClickAsync(OnFirst);
         Check(_view.View == null, "The XAML button did not close its view.");
@@ -812,6 +938,16 @@ public partial class ViewInputRunner : TestScene
         await WaitForFrames(1);
         Check(!panel.InputMethod.IsOpen, "The input method stayed on for the 3D panel after a text field had taken the focus.");
 
+        var scroller = (Noesis.ScrollViewer) panel.Root.FindName("Scroller");
+        panel._InputEvent(null, new InputEventMouseMotion(), ToWorld(new Vector2(760f, 50f)), Vector3.Back, 0);
+        Push(new InputEventPanGesture { Delta = new Vector2(0f, 10f) });
+        await WaitForFrames(3);
+        float offset = scroller.VerticalOffset;
+        panel.EmitSignal(CollisionObject3D.SignalName.MouseEntered);
+        Push(new InputEventPanGesture { Delta = new Vector2(0f, 10f) });
+        await WaitForScrollingAsync(scroller);
+        Check(offset == 0f && Mathf.IsEqualApprox(scroller.VerticalOffset, 10f, 0.5f), $"Scrolling on a trackpad moved the page of the 3D panel by {offset} beside the panel and by {scroller.VerticalOffset} on it.");
+
         panel.Free();
         edit.Free();
         camera.Free();
@@ -844,6 +980,28 @@ public partial class ViewInputRunner : TestScene
         Pressed = pressed,
     });
 
+    private void Touch(Vector2 position, bool pressed)
+    {
+        Push(new InputEventMouseButton
+        {
+            Device = (int) InputEvent.DeviceIdEmulation,
+            Position = position,
+            GlobalPosition = position,
+            ButtonIndex = MouseButton.Left,
+            ButtonMask = pressed ? MouseButtonMask.Left : 0,
+            Pressed = pressed,
+        });
+        Push(new InputEventScreenTouch { Position = position, Pressed = pressed });
+    }
+
+    private async Task TouchAsync(Vector2 position)
+    {
+        Touch(position, true);
+        await WaitForFrames(1);
+        Touch(position, false);
+        await WaitForFrames(1);
+    }
+
     private async Task ClickAsync(Vector2 position)
     {
         Move(position);
@@ -855,8 +1013,9 @@ public partial class ViewInputRunner : TestScene
 
     private async Task TapAsync(Key key, uint unicode, bool ctrl = false)
     {
-        Push(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = unicode, Pressed = true, CtrlPressed = ctrl });
-        Push(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false, CtrlPressed = ctrl });
+        bool cmd = ctrl && OperatingSystem.IsMacOS();
+        Push(new InputEventKey { Keycode = key, PhysicalKeycode = key, Unicode = unicode, Pressed = true, CtrlPressed = ctrl && !cmd, MetaPressed = cmd });
+        Push(new InputEventKey { Keycode = key, PhysicalKeycode = key, Pressed = false, CtrlPressed = ctrl && !cmd, MetaPressed = cmd });
         await WaitForFrames(1);
     }
 
