@@ -43,6 +43,8 @@
 - Hot reload also brings up a page that had an error when the game started
 - The error for a page that cannot be loaded names the reason. It always said
   that the file was not found
+- On Linux, the UI starts even if other programs use up all file watchers. Only
+  hot reload does not work then. Before, the first view stayed empty
 - A new view is visible from its first frame on. Before, the game flashed
   through for one frame when one UI scene replaced another
 - A view stays visible while a tween or a container changes its size. It was

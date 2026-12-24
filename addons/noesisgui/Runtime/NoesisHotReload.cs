@@ -45,7 +45,17 @@ internal static class NoesisHotReload
         _watcher.Changed += (_, e) => Changed.Enqueue(e.FullPath);
         _watcher.Created += (_, e) => Changed.Enqueue(e.FullPath);
         _watcher.Renamed += (_, e) => Changed.Enqueue(e.FullPath);
-        _watcher.EnableRaisingEvents = true;
+        _watcher.Error += (_, e) => GD.PushWarning($"[NoesisGUI] XAML hot-reload can miss changes: {e.GetException().Message}");
+        try
+        {
+            _watcher.EnableRaisingEvents = true;
+        }
+        catch (IOException e)
+        {
+            // Linux gives every user a limited number of watchers, and other programs can have them all. The game works without one.
+            GD.PushWarning($"[NoesisGUI] XAML hot-reload does not work: {e.Message}");
+            return;
+        }
 
         GD.Print($"[NoesisGUI] XAML hot-reload watching '{_rootGlobal}'.");
     }
