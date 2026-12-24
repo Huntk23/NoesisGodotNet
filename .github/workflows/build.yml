@@ -98,7 +98,7 @@ jobs:
             arguments: --rendering-driver metal
             unit_tests: true
             export: true
-            rounds: 5
+            rounds: 10
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -204,7 +204,7 @@ jobs:
 
       - name: Export a game with the release package and start it many times
         if: ${{ !cancelled() && steps.templates.outcome == 'success' }}
-        timeout-minutes: 15
+        timeout-minutes: 20
         shell: pwsh
         run: >
           ./scripts/Test-ExportedGame.ps1 -Godot $env:GODOT -OutputDirectory $env:RUNNER_TEMP/export

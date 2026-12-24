@@ -96,9 +96,9 @@ function Wait-Program([object[]] $Programs) {
     }
 }
 
-# Shows the last lines with this pattern, or the last ones at all when the program had to be stopped.
+# Shows the last lines with this pattern. A program that crashed or had to be stopped shows its last lines and where that was.
 function Write-Log($Program, [string] $Pattern) {
-    if ($Program.ExitCode -isnot [int]) { $Pattern = '.' }
+    if ($Program.ExitCode -ne 1) { $Pattern = '.' }
     foreach ($file in @($Program.Log, "$($Program.Log).errors")) {
         Get-Content -LiteralPath $file | Where-Object { $_ -cmatch $Pattern } | Select-Object -Last 30 | ForEach-Object { Write-Host "  $_" }
     }
@@ -108,6 +108,14 @@ function Write-Log($Program, [string] $Pattern) {
             if ($line -like 'Binary Images:*') { break }
             Write-Host "  $line"
         }
+    } elseif ($system -eq 'macOS' -and $Program.ExitCode -gt 128) {
+        # After a crash, macOS writes a report. That takes a few seconds.
+        for ($seconds = 0; $seconds -lt 30; $seconds += 3) {
+            Start-Sleep -Seconds 3
+            $reports = Get-ChildItem "$HOME/Library/Logs/DiagnosticReports/*.ips" -ErrorAction Ignore | Where-Object { $_.LastWriteTime -ge $Program.Started }
+            if ($reports) { break }
+        }
+        $reports | Get-Content | Write-Host
     }
 }
 
@@ -175,6 +183,9 @@ $failed = @()
 for ($round = 1; $round -le $Rounds; $round++) {
     # Every round starts like the first game of a player, whose computer has not compiled the shaders yet.
     $shaderCaches | Where-Object { Test-Path -LiteralPath $_ } | Remove-Item -Recurse -Force
+
+    # In every second round, macOS and Linux overwrite memory that was freed, so a game that still uses it fails every time and not just sometimes.
+    $env:MallocScribble = $env:MALLOC_PERTURB_ = if ($round % 2 -eq 0) { '165' } else { $null }
     $waiting = [System.Collections.Queue]::new($scenes)
     $running = @()
     while ($waiting.Count -gt 0 -or $running.Count -gt 0) {
