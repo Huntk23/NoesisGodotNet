@@ -1,3 +1,4 @@
+#nullable disable
 using Godot;
 
 namespace NoesisGodot;
@@ -13,6 +14,8 @@ internal sealed class RenderingDeviceBackend : INoesisRenderBackend
     private int _lastFrame = -1;
 
     public Noesis.RenderDevice Device => _device;
+
+    public IGodotTextureImporter Importer => _device;
 
     public bool OutputIsFlipped => false;
 
@@ -40,7 +43,11 @@ internal sealed class RenderingDeviceBackend : INoesisRenderBackend
     {
     }
 
-    public void Update(Noesis.View view, double time) => view.Update(time);
+    public bool Update(Noesis.View view, double time) => view.Update(time);
+
+    public bool HasOldTexture => _target.HasOldTexture;
+
+    public void MarkVisible() => _target.MarkVisible();
 
     public void Draw(Noesis.Renderer renderer)
     {

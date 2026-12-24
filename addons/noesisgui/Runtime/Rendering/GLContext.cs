@@ -1,3 +1,4 @@
+#nullable disable
 using System;
 
 namespace NoesisGodot;
@@ -20,7 +21,11 @@ internal abstract class GLContext
 
     public Noesis.RenderDeviceGL Device { get; private set; }
 
+    public GLTextureImporter Importer { get; }
+
     private int _depth;
+
+    protected GLContext() => Importer = new GLTextureImporter(this);
 
     /// <summary>Makes this context current and remembers the one the caller had. Can be nested, because the UI can open and close views itself.</summary>
     public void Begin()

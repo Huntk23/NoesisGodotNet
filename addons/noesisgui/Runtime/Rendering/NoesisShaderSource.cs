@@ -1,3 +1,6 @@
+#nullable disable
+using System;
+
 namespace NoesisGodot;
 
 /// <summary>
@@ -53,6 +56,22 @@ internal static class NoesisShaderSource
         PatternMirror = 8,
     }
 
+    /// <summary>What is different about the image of a brush (batch.image_flags in the shader).</summary>
+    [Flags]
+    public enum ImageFlags
+    {
+        None = 0,
+
+        /// <summary>It has no transparency, so its border has none either.</summary>
+        OpaqueBorder = 1,
+
+        /// <summary>The colours are not multiplied with their alpha.</summary>
+        StraightAlpha = 2,
+
+        /// <summary>The colours are linear instead of sRGB.</summary>
+        Linear = 4,
+    }
+
     // Layout of the push constants, in bytes
     public const int ProjectionOffset = 0;
     public const int ParametersOffset = 64;
@@ -60,7 +79,7 @@ internal static class NoesisShaderSource
     public const int FirstVertexOffset = 96;
     public const int FirstIndexOffset = 100;
     public const int BorderLevelsOffset = 104;
-    public const int BorderAlphaOffset = 108;
+    public const int ImageFlagsOffset = 108;
     public const int PushConstantSize = 112;
 
     public const string Vertex = Version + "#define VARYING out\n" + Common + """
@@ -157,6 +176,22 @@ internal static class NoesisShaderSource
             return dot(paint_uv, k_f) + k * sqrt(max(dot(paint_uv, paint_uv) - cross_product * cross_product, 0.0));
         }
 
+        bool has_flag(uint flag) {
+            return (batch.image_flags & flag) != 0u;
+        }
+
+        // Textures of the game can have other colours than Noesis wants.
+        vec4 convert(vec4 image) {
+            if (has_flag(IMAGE_LINEAR)) {
+                vec3 linear = clamp(image.rgb / max(image.a, 0.0001), 0.0, 1.0);
+                image.rgb = mix(1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055, linear * 12.92, lessThan(linear, vec3(0.0031308))) * image.a;
+            }
+            if (has_flag(IMAGE_STRAIGHT_ALPHA)) {
+                image.rgb *= image.a;
+            }
+            return image;
+        }
+
         // Does what the border of a sampler does: filtering blends it with the outermost texels, so the image fades over the last half of a texel.
         vec4 add_border(vec4 image, vec2 uv, vec2 gradient_x, vec2 gradient_y) {
             vec2 size = vec2(textureSize(paint_texture, 0));
@@ -164,7 +199,7 @@ internal static class NoesisShaderSource
             float level = min(log2(max(texels_per_pixel, 1.0)), float(batch.border_levels - 1u));
             vec2 level_size = max(size * exp2(-level), 1.0);
             vec2 share = clamp(min(uv, 1.0 - uv) * level_size + 0.5, 0.0, 1.0);
-            return mix(vec4(0.0, 0.0, 0.0, float(batch.border_alpha)), image, share.x * share.y);
+            return mix(vec4(0.0, 0.0, 0.0, has_flag(IMAGE_OPAQUE_BORDER) ? 1.0 : 0.0), image, share.x * share.y);
         }
 
         // The image of a brush, repeated in tiles and limited to the part of the texture that belongs to it.
@@ -187,7 +222,7 @@ internal static class NoesisShaderSource
             if (!inside) {
                 return vec4(0.0);
             }
-            vec4 image = textureGrad(paint_texture, uv, gradient_x, gradient_y);
+            vec4 image = convert(textureGrad(paint_texture, uv, gradient_x, gradient_y));
             return batch.border_levels == 0u ? image : add_border(image, uv, gradient_x, gradient_y);
         }
 
@@ -198,8 +233,11 @@ internal static class NoesisShaderSource
             if (PAINT == PAINT_RADIAL_GRADIENT) {
                 return texture(paint_texture, vec2(radial_offset(), batch.parameters[1].z)) * batch.parameters[0].w;
             }
-            if (PAINT == PAINT_LINEAR_GRADIENT || PAINT == PAINT_PATTERN) {
+            if (PAINT == PAINT_LINEAR_GRADIENT) {
                 return texture(paint_texture, paint_uv, MIPMAP_BIAS) * batch.parameters[0].x;
+            }
+            if (PAINT == PAINT_PATTERN) {
+                return convert(texture(paint_texture, paint_uv, MIPMAP_BIAS)) * batch.parameters[0].x;
             }
             return tiled_pattern() * batch.parameters[0].x;
         }
@@ -298,13 +336,18 @@ internal static class NoesisShaderSource
         const uint PAINT_PATTERN_MIRROR_V = 7;
         const uint PAINT_PATTERN_MIRROR = 8;
 
+        // The values of NoesisShaderSource.ImageFlags
+        const uint IMAGE_OPAQUE_BORDER = 1;
+        const uint IMAGE_STRAIGHT_ALPHA = 2;
+        const uint IMAGE_LINEAR = 4;
+
         layout(push_constant, std430) uniform Batch {
             mat4 projection; // stored row by row
             vec4 parameters[2]; // the pixel shader values that Noesis sends with the batch
             uint first_vertex; // in words
             uint first_index;
             uint border_levels; // the mipmap levels of a paint that needs add_border(), otherwise 0
-            uint border_alpha;
+            uint image_flags;
         } batch;
 
         layout(set = 0, binding = 0, std430) restrict readonly buffer Vertices {

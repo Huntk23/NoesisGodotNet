@@ -1,3 +1,4 @@
+#nullable disable
 using System;
 using Godot;
 
@@ -15,10 +16,10 @@ internal sealed class NoesisViewHost : IDisposable
 
     public Noesis.FrameworkElement Root { get; private set; }
 
-    /// <summary>The rendered frame, or null before the first RenderFrame(). It stays the same object until Dispose(), also when the size changes.</summary>
-    public Texture2D Texture { get; private set; }
+    /// <summary>The rendered frame, blank before the first one. It stays the same object until Dispose(), also when the size changes.</summary>
+    public Texture2D Texture => _backend?.Texture;
 
-    /// <summary>How many frames were drawn. It stands still while the UI does not change.</summary>
+    /// <summary>How many frames were drawn since Init(). It stands still while the UI does not change.</summary>
     internal long DrawnFrames { get; private set; }
 
     /// <summary>Whether RenderFrame() still has something to draw. It waits while Godot draws nothing, for example in a minimized window.</summary>
@@ -32,17 +33,24 @@ internal sealed class NoesisViewHost : IDisposable
 
     public bool IsValid => View != null && _backend != null;
 
+    /// <summary>Whether typed text goes to this view.</summary>
+    public bool IsActive { get; private set; }
+
     private INoesisRenderBackend _backend;
     private Vector2I _size;
     private Vector2I _drawnSize;
     private float _scale = 1f;
-    private ulong _startTicksMs;
+    private double _seconds; // how long the UI has been running
+    private ulong _lastTicks;
+    private ulong _lastFrame;
     private object _viewModel;
     private bool _viewModelIsWaiting; // the next frame gives it to the page
     private string _ownerName = "";
     private Control.CursorShape _cursor = Control.CursorShape.Arrow;
-    private bool _isActive;
+    private bool _isNewPage; // PageLoaded was not raised for it yet
     private bool _hasChanges; // the texture does not show the current state of the view
+
+    private static readonly bool RecordsMovie = OS.HasFeature("movie"); // Godot's Movie Maker mode
 
     /// <summary>WPF-style DataContext for the root element. Can be set before Init.</summary>
     public object ViewModel
@@ -62,8 +70,14 @@ internal sealed class NoesisViewHost : IDisposable
     /// <summary>Raised when a hot-reload attempt fails to parse (the last good view stays up).</summary>
     public event Action<string> ReloadFailed;
 
-    /// <summary>Raised after a successful XAML hot-reload.</summary>
-    public event Action ReloadSucceeded;
+    /// <summary>
+    /// Raised once for every new Root, before the page is drawn. Not at once, so that the code that creates the view or changes the page can add
+    /// its handlers and set the ViewModel.
+    /// </summary>
+    public event Action PageLoaded;
+
+    /// <summary>Raised by ReloadXaml() when the view could not start before, for example because the file had an error.</summary>
+    public event Action StartRequested;
 
     /// <summary>Raised when the UI requests a mouse cursor (I-beam over text, hand over links).</summary>
     public event Action<Control.CursorShape> CursorChanged;
@@ -99,6 +113,7 @@ internal sealed class NoesisViewHost : IDisposable
             return false;
         }
 
+        NoesisHotReload.Register(this); // also when it fails, so that a correction of the file starts the view
         Noesis.FrameworkElement root;
         try
         {
@@ -129,7 +144,7 @@ internal sealed class NoesisViewHost : IDisposable
             selectedStatus = backendResult.Status;
             InitializeRenderer(view, backend);
             rendererInitialized = true;
-            if (_isActive)
+            if (IsActive)
             {
                 view.Activate();
             }
@@ -155,15 +170,33 @@ internal sealed class NoesisViewHost : IDisposable
         View = view;
         _backend = backend;
         _drawnSize = _size;
-        _startTicksMs = Time.GetTicksMsec();
         _hasChanges = true;
-        NoesisHotReload.Register(this);
+        AnnouncePage();
         return true;
     }
 
-    /// <summary>Ticks the view and, when something changed, renders one frame into Texture. Returns false if there is no frame to show.</summary>
-    public bool RenderFrame()
+    /// <summary>
+    /// Call this in every _Process. The UI runs in real time, also in slow motion, but it stands still while its node does not process, for
+    /// example in a paused game.
+    /// </summary>
+    public void AdvanceTime(double delta)
     {
+        ulong frame = Engine.GetProcessFrames();
+        ulong ticks = Time.GetTicksUsec();
+        if (frame == _lastFrame + 1)
+        {
+            _seconds += RecordsMovie ? delta : (ticks - _lastTicks) / 1_000_000.0; // drawing a movie takes longer than showing it
+        }
+
+        _lastFrame = frame;
+        _lastTicks = ticks;
+    }
+
+    /// <summary>Ticks the view and, when something changed, renders one frame into Texture. Returns false if there is no frame to show.</summary>
+    /// <param name="isVisible">Whether the player sees the view. The viewports of the game in a hidden view do not have to render.</param>
+    public bool RenderFrame(bool isVisible = true)
+    {
+        ReportNewPage();
         if (!IsValid)
         {
             return false;
@@ -174,15 +207,23 @@ internal sealed class NoesisViewHost : IDisposable
             ViewModel = _viewModel;
         }
 
+        GodotImage.RefreshAll(_backend.Importer);
         Noesis.View view = View;
         Vector2I size = _size;
-        _backend.Update(view, (Time.GetTicksMsec() - _startTicksMs) / 1000.0);
-        if (view == View) // an event handler in the UI can close or reload the view
+        bool changed = _backend.Update(view, _seconds);
+        _hasChanges |= changed; // in two steps, because an event handler in the UI can set it as well
+        _hasChanges |= IsValid && _backend.HasOldTexture;
+        if (_hasChanges && view == View) // an event handler can also close or reload the view
         {
             DrawChanges(size);
         }
 
-        return Texture != null;
+        if (isVisible && IsValid)
+        {
+            _backend.MarkVisible();
+        }
+
+        return DrawnFrames > 0;
     }
 
     private void DrawChanges(Vector2I size)
@@ -194,12 +235,11 @@ internal sealed class NoesisViewHost : IDisposable
             _drawnSize = size;
         }
 
-        bool draw;
+        bool draw = _backend.CanDraw;
         _backend.BeginContext();
         try
         {
-            _hasChanges |= View.Renderer.UpdateRenderTree();
-            draw = _hasChanges && _backend.CanDraw;
+            View.Renderer.UpdateRenderTree();
             if (draw)
             {
                 _backend.Draw(View.Renderer);
@@ -213,7 +253,6 @@ internal sealed class NoesisViewHost : IDisposable
         if (draw)
         {
             _backend.Publish();
-            Texture = _backend.Texture;
             _hasChanges = size != _size;
             DrawnFrames++;
         }
@@ -263,13 +302,13 @@ internal sealed class NoesisViewHost : IDisposable
     /// <summary>Activation drives focus visuals (caret blink, active selection).</summary>
     public void Activate()
     {
-        _isActive = true;
+        IsActive = true;
         View?.Activate();
     }
 
     public void Deactivate()
     {
-        _isActive = false;
+        IsActive = false;
         View?.Deactivate();
     }
 
@@ -280,7 +319,7 @@ internal sealed class NoesisViewHost : IDisposable
     internal void CancelInput()
     {
         View?.Deactivate();
-        if (_isActive)
+        if (IsActive)
         {
             View?.Activate();
         }
@@ -289,7 +328,11 @@ internal sealed class NoesisViewHost : IDisposable
     /// <summary>Reloads the XAML and rebuilds the view, preserving the ViewModel. The previous view stays up when that fails.</summary>
     public void ReloadXaml()
     {
-        if (Reload(_viewModel) is { } error)
+        if (!IsValid)
+        {
+            StartRequested?.Invoke();
+        }
+        else if (Reload(_viewModel) is { } error)
         {
             ReportReloadFailure(error);
         }
@@ -323,7 +366,7 @@ internal sealed class NoesisViewHost : IDisposable
             newView = CreateView(newRoot);
             InitializeRenderer(newView, _backend);
             rendererInitialized = true;
-            if (_isActive)
+            if (IsActive)
             {
                 newView.Activate();
             }
@@ -344,8 +387,23 @@ internal sealed class NoesisViewHost : IDisposable
         _hasChanges = true;
         NotifyCursor(Control.CursorShape.Arrow); // a new view starts with it, but reports only changes
         TryShutdownRenderer(previousView, _backend, "previous view shutdown after reload");
-        ReloadSucceeded?.Invoke();
+        AnnouncePage();
         return null;
+    }
+
+    private void AnnouncePage()
+    {
+        _isNewPage = true;
+        Callable.From(ReportNewPage).CallDeferred();
+    }
+
+    private void ReportNewPage()
+    {
+        if (_isNewPage && IsValid)
+        {
+            _isNewPage = false;
+            PageLoaded?.Invoke();
+        }
     }
 
     public void Dispose()
@@ -356,9 +414,9 @@ internal sealed class NoesisViewHost : IDisposable
         _backend = null;
         View = null;
         Root = null;
-        Texture = null;
+        DrawnFrames = 0;
         NotifyCursor(Control.CursorShape.Arrow);
-        _isActive = false;
+        IsActive = false;
         RenderingStatus = NoesisRenderingStatus.NotInitialized;
     }
 
@@ -372,9 +430,9 @@ internal sealed class NoesisViewHost : IDisposable
 
     private Noesis.FrameworkElement LoadRoot(object viewModel)
     {
-        // Noesis returns null when it cannot find the file.
+        // Noesis returns null when it cannot find or read the file, and logs the reason.
         string path = GodotResourceUtil.ToNoesisPath(Xaml, GodotResourceUtil.ResourceRoot);
-        var root = (Noesis.FrameworkElement) Noesis.GUI.LoadXaml(path) ?? throw new InvalidOperationException("The file was not found.");
+        var root = (Noesis.FrameworkElement) Noesis.GUI.LoadXaml(path) ?? throw new InvalidOperationException(NoesisServer.LastLogError);
         if (viewModel != null)
         {
             root.DataContext = viewModel;

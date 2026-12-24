@@ -1,0 +1,14 @@
+[remap]
+
+importer="noesisgodot.xaml"
+type="Resource"
+uid="uid://du6ddw2sgldo7"
+path="res://.godot/imported/Textures.xaml-116bcc56e8f7ef8910f465cbc0cca73b.res"
+
+[deps]
+
+source_file="res://tests/Smoke/UI/Textures.xaml"
+dest_files=["res://.godot/imported/Textures.xaml-116bcc56e8f7ef8910f465cbc0cca73b.res"]
+
+[params]
+

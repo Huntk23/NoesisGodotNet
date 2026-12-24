@@ -40,9 +40,13 @@
         <Content Include="README.md"/>
     </ItemGroup>
 
-    <!-- Tests live below the Godot project root, so keep them out of export assemblies. The engine smoke runners are Debug-only. -->
+    <!--
+      Tests live below the Godot project root, so keep them out of export assemblies. The engine smoke runners are Debug-only. The scripts put
+      copies of the addon into dist.
+    -->
     <ItemGroup>
         <Compile Remove="tests\**\*.cs"/>
+        <Compile Remove="dist\**\*.cs"/>
         <Compile Include="tests\Smoke\*.cs" Condition="'$(Configuration)' == 'Debug'"/>
     </ItemGroup>
 </Project>

@@ -1,3 +1,4 @@
+#nullable disable
 using Godot;
 
 namespace NoesisGodot;
@@ -18,9 +19,17 @@ internal sealed class GLReadbackBackend(GLReadbackBackend.ContextProvider getIso
 
     protected override uint CreateOutput(int width, int height)
     {
-        // Godot keeps showing the previous frame until the next one is drawn.
         _pixels = new byte[width * height * 4];
         _image = Image.CreateFromData(width, height, false, Image.Format.Rgba8, _pixels);
+        if (Output.GetSize() == Vector2.Zero && DisplayServer.GetName() != "headless")
+        {
+            // Godot does not draw a texture without a size, so the first frame would come too late. In headless mode it draws nothing, and a
+            // texture keeps its first image there.
+            using var blank = Image.CreateEmpty(1, 1, false, Image.Format.Rgba8);
+            Output.SetImage(blank);
+        }
+
+        // Godot keeps showing the previous frame until the next one is drawn.
         return 0;
     }
 

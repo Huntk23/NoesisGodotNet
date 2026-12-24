@@ -1,3 +1,4 @@
+#nullable disable
 using System;
 using Godot;
 
@@ -12,6 +13,8 @@ internal abstract class GLBackend : INoesisRenderBackend
     private int _height;
 
     public Noesis.RenderDevice Device => _context.Device;
+
+    public IGodotTextureImporter Importer => _context.Importer;
 
     public Texture2D Texture => Output;
 
@@ -48,27 +51,32 @@ internal abstract class GLBackend : INoesisRenderBackend
 
     public void EndContext() => _context.End();
 
-    public void Update(Noesis.View view, double time)
+    public bool Update(Noesis.View view, double time)
     {
         if (_context.IsSharedWithGodot)
         {
             // Event handlers may create textures, meshes and viewports for the game, and Godot's context has to be current for that. It is also
             // fine for the textures that Noesis deletes, because both contexts have the same ones.
-            view.Update(time);
-            return;
+            return view.Update(time);
         }
 
-        // Godot does not use this kind of OpenGL, so event handlers do not mind.
+        // Noesis must not delete textures in Godot's context here. Event handlers do not mind, because Godot does not use this kind of OpenGL. The
+        // exception is OpenGL ES on Linux, which a game gets only if it asks for it: textures that such a handler creates stay empty there.
         BeginContext();
         try
         {
-            view.Update(time);
+            return view.Update(time);
         }
         finally
         {
             EndContext();
         }
     }
+
+    /// <summary>New content comes as a new texture, which Noesis does notice.</summary>
+    public bool HasOldTexture => false;
+
+    public void MarkVisible() => _context.Importer.MarkVisible();
 
     public bool CanDraw => _target != null;
 

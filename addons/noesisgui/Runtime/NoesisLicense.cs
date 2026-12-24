@@ -1,3 +1,4 @@
+#nullable disable
 using Godot;
 
 namespace NoesisGodot;
@@ -23,7 +24,7 @@ internal readonly record struct NoesisLicense(string Name, string Key)
     {
         // Godot already applied override.cfg to the settings here.
         NoesisLicense license = FromSettings();
-        if (!license.IsComplete && FileAccess.FileExists(ExportedFile))
+        if (!license.IsComplete && Godot.FileAccess.FileExists(ExportedFile))
         {
             license = FromConfig(ExportedFile, "license", "name", "key");
         }
@@ -61,7 +62,7 @@ internal readonly record struct NoesisLicense(string Name, string Key)
     private static NoesisLicense FromConfig(string path, string section, string nameEntry, string keyEntry)
     {
         var config = new ConfigFile();
-        return FileAccess.FileExists(path) && config.Load(path) == Error.Ok
+        return Godot.FileAccess.FileExists(path) && config.Load(path) == Error.Ok
             ? new NoesisLicense((string) config.GetValue(section, nameEntry, ""), (string) config.GetValue(section, keyEntry, ""))
             : default;
     }

@@ -9,6 +9,7 @@
             <ComboBoxItem>One</ComboBoxItem>
             <ComboBoxItem>Two</ComboBoxItem>
         </ComboBox>
+        <Slider x:Name="Volume" Height="30" Maximum="100" SmallChange="1" />
     </StackPanel>
     <ScrollViewer x:Name="Scroller" HorizontalAlignment="Right" VerticalAlignment="Top" Width="120" Height="100">
         <Border Height="2000" Background="#FF24577A" />

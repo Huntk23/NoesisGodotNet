@@ -1,16 +1,17 @@
+#nullable disable
 using System;
 using System.Text;
 using Godot;
 
 namespace NoesisGodot;
 
-/// <summary>Copy, cut and paste in text boxes on Linux. Noesis itself does this only on the other platforms.</summary>
+/// <summary>Copy, cut and paste in text boxes on Linux and macOS. Noesis has no clipboard on Linux, and on a Mac it does not know Cmd.</summary>
 internal static class NoesisClipboard
 {
     /// <summary>Returns false when the key is not one of these shortcuts or no text box has the focus.</summary>
     public static bool HandleKey(Noesis.View view, InputEventKey key)
     {
-        if (!OperatingSystem.IsLinux() || !DisplayServer.HasFeature(DisplayServer.Feature.Clipboard))
+        if (OperatingSystem.IsWindows() || !DisplayServer.HasFeature(DisplayServer.Feature.Clipboard))
         {
             return false;
         }

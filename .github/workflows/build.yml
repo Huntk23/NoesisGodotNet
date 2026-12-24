@@ -61,12 +61,14 @@ jobs:
           - name: Linux, Vulkan
             os: ubuntu-latest
             arguments: --rendering-method forward_plus
+            export: true
           - name: Linux, OpenGL
             os: ubuntu-latest
             arguments: --rendering-method gl_compatibility
           - name: Linux, OpenGL with Wayland
             os: ubuntu-latest
             arguments: --display-driver wayland --rendering-method gl_compatibility
+            packages: weston
           - name: Linux, headless
             os: ubuntu-latest
             arguments: --headless
@@ -82,12 +84,21 @@ jobs:
           - name: Windows, Direct3D 12
             os: windows-latest
             arguments: --rendering-driver d3d12
+            export: true
+          - name: Windows, Direct3D 12 with Noesis 4.0
+            os: windows-latest
+            arguments: --rendering-driver d3d12
+            noesis: 4.0.1.18263
+            noesis_theme: 4.0.1
+            export: true
           # GitHub has few Macs with Apple Silicon. A second job for them often gets none in time and is cancelled, so this one also runs
-          # the unit tests.
+          # the unit tests. Nobody tests on a Mac by hand yet, so in pull requests the exported game starts more often than on the others.
           - name: macOS, Metal
             os: macos-15
             arguments: --rendering-driver metal
             unit_tests: true
+            export: true
+            rounds: 10
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -101,19 +112,22 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # The runners have no GPU, so Mesa renders in software.
+      # The runners have no GPU, so Mesa renders in software. A download of packages sometimes hangs for minutes, so it gets a time limit.
       - name: Install a virtual display and software graphics drivers
         if: runner.os == 'Linux'
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb mesa-vulkan-drivers libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libegl1 libgles2
+          packages="xvfb mesa-vulkan-drivers libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libegl1 libgles2 ${{ matrix.packages }}"
+          for attempt in 1 2 3; do
+            sudo timeout 90 apt-get update && sudo timeout 90 apt-get install -y --download-only $packages && break
+          done
+          sudo apt-get install -y $packages
           Xvfb :99 -screen 0 1280x720x24 &
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
 
       - name: Start a virtual Wayland display
         if: ${{ contains(matrix.arguments, 'wayland') }}
         run: |
-          sudo apt-get install -y weston
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/wayland"
           mkdir -m 700 "$XDG_RUNTIME_DIR"
           weston --backend=headless --renderer=gl --width=1280 --height=720 --socket=wayland-99 --idle-time=0 &
@@ -167,11 +181,54 @@ jobs:
         timeout-minutes: 3
         run: '"$GODOT" --path . ${{ matrix.arguments }} res://tests/Smoke/RenderingRunner.tscn ${{ matrix.test_arguments }}'
 
+      - name: Show textures and viewports of the game in XAML
+        if: ${{ !cancelled() && steps.import.outcome == 'success' }}
+        timeout-minutes: 3
+        run: '"$GODOT" --path . ${{ matrix.arguments }} res://tests/Smoke/TextureRunner.tscn ${{ matrix.test_arguments }}'
+
+      - name: Install the export templates of Godot
+        id: templates
+        if: ${{ !cancelled() && steps.import.outcome == 'success' && matrix.export }}
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $archive = "$env:RUNNER_TEMP/templates.tpz"
+          curl -fsSL --retry 3 -o $archive "https://github.com/godotengine/godot/releases/download/$env:GODOT_VERSION/Godot_v$($env:GODOT_VERSION)_mono_export_templates.tpz"
+          $data = @{ Linux = "$HOME/.local/share/godot"; Windows = "$env:APPDATA/Godot"; macOS = "$HOME/Library/Application Support/Godot" }[$env:RUNNER_OS]
+          $folder = New-Item -ItemType Directory "$data/export_templates/$($env:GODOT_VERSION.Replace('-', '.')).mono"
+          # The archive also has the templates for phones and for other processors.
+          $names = 'version.txt', 'linux_release.x86_64', 'windows_release_x86_64.exe', 'windows_release_x86_64_console.exe', 'macos.zip'
+          [System.IO.Compression.ZipFile]::OpenRead($archive).Entries | Where-Object Name -in $names | ForEach-Object {
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($_, "$folder/$($_.Name)")
+          }
+
+      - name: Export a game with the release package and start it many times
+        if: ${{ !cancelled() && steps.templates.outcome == 'success' }}
+        timeout-minutes: 20
+        shell: pwsh
+        run: >
+          ./scripts/Test-ExportedGame.ps1 -Godot $env:GODOT -OutputDirectory $env:RUNNER_TEMP/export
+          -NoesisVersion '${{ matrix.noesis }}' -NoesisThemeVersion '${{ matrix.noesis_theme }}' -RenderingArguments '${{ matrix.arguments }}'
+          -Rounds ${{ github.event_name == 'pull_request' && matrix.rounds || 3 }}
+
+      # A virtual computer has no gamepad, touch screen or trackpad. For these, a person starts the game on a real one.
+      - name: Keep the game for tests by hand
+        if: ${{ !cancelled() && steps.templates.outcome == 'success' && runner.os != 'Linux' && !matrix.noesis }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Test game (${{ runner.os }})
+          path: ${{ runner.temp }}/export/game
+          retention-days: 14
+
   package:
     name: Verify release package
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
 
       - name: Package addon
         shell: pwsh
@@ -180,3 +237,11 @@ jobs:
       - name: Verify addon package
         shell: pwsh
         run: ./scripts/Test-AddonPackage.ps1 -ArchivePath dist/noesisgui-addon-ci.zip
+
+      # The settings of the user's project count for the addon, too. NuGetAudit asks a server about the packages, which has nothing to do with this.
+      - name: Compile the package in a project with strict settings
+        run: |
+          mkdir "$RUNNER_TEMP/strict" && cd "$RUNNER_TEMP/strict"
+          unzip -q "$GITHUB_WORKSPACE/dist/noesisgui-addon-ci.zip"
+          cp "$GITHUB_WORKSPACE/tests/Game/TestGame.csproj" .
+          dotnet build -p:Nullable=enable -p:ImplicitUsings=enable -p:TreatWarningsAsErrors=true -p:NuGetAudit=false

@@ -1,4 +1,6 @@
+#nullable disable
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -42,8 +44,8 @@ internal static class NoesisThemeResources
 
     // Exact manifest names recorded during enumeration, keyed by "folder/filename". Reconstructing manifest names from paths is
     // fragile (MSBuild mangles spaces/special chars differently per segment) — this was exactly why PT Root UI never loaded:
-    // OpenFont's rebuilt name missed the real one.
-    private static readonly Dictionary<string, string> FontManifestNames = new(StringComparer.OrdinalIgnoreCase);
+    // OpenFont's rebuilt name missed the real one. Games can load pages on several threads, hence the kind of dictionary.
+    private static readonly ConcurrentDictionary<string, string> FontManifestNames = new(StringComparer.OrdinalIgnoreCase);
 
     public static Stream OpenXaml(string path) => Open("", path);
 

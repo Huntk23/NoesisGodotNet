@@ -1,3 +1,4 @@
+#nullable disable
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -16,6 +17,7 @@ internal static class NoesisHotReload
 {
     private static FileSystemWatcher _watcher;
     private static readonly ConcurrentQueue<string> Changed = new();
+    private static readonly ConcurrentQueue<string> Problems = new();
     private static readonly List<NoesisViewHost> Hosts = new();
     private static GodotXamlProvider _provider;
     private static string _rootGlobal;
@@ -41,15 +43,34 @@ internal static class NoesisHotReload
             IncludeSubdirectories = true,
             NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName,
         };
+
+        // These events come from other threads, sometimes only when Godot has already closed. A call of Godot would crash the process then.
         _watcher.Changed += (_, e) => Changed.Enqueue(e.FullPath);
         _watcher.Created += (_, e) => Changed.Enqueue(e.FullPath);
         _watcher.Renamed += (_, e) => Changed.Enqueue(e.FullPath);
-        _watcher.EnableRaisingEvents = true;
+        _watcher.Error += (_, e) => Problems.Enqueue(e.GetException().Message);
+        try
+        {
+            _watcher.EnableRaisingEvents = true;
+        }
+        catch (IOException e)
+        {
+            // Linux gives every user a limited number of watchers, and other programs can have them all. The game works without one.
+            GD.PushWarning($"[NoesisGUI] XAML hot-reload does not work: {e.Message}");
+            return;
+        }
 
         GD.Print($"[NoesisGUI] XAML hot-reload watching '{_rootGlobal}'.");
     }
 
-    public static void Register(NoesisViewHost host) => Hosts.Add(host);
+    public static void Register(NoesisViewHost host)
+    {
+        if (!Hosts.Contains(host))
+        {
+            Hosts.Add(host);
+        }
+    }
+
     public static void Unregister(NoesisViewHost host) => Hosts.Remove(host);
 
     /// <summary>Find the host owning a Noesis view (used to route cursor callbacks).</summary>
@@ -74,6 +95,11 @@ internal static class NoesisHotReload
     /// <summary>Called by NoesisView._Process; runs at most once per frame.</summary>
     public static void Pump()
     {
+        while (Problems.TryDequeue(out string problem))
+        {
+            GD.PushWarning($"[NoesisGUI] XAML hot-reload can miss changes: {problem}");
+        }
+
         if (Changed.IsEmpty)
         {
             return;
@@ -161,7 +187,7 @@ internal static class NoesisHotReload
             }
 
             // Views whose root document changed get rebuilt outright.
-            foreach (NoesisViewHost host in Hosts)
+            foreach (NoesisViewHost host in Hosts.ToArray()) // a page can open or close views while it loads
             {
                 if (MatchesXaml(host.Xaml, rel))
                 {

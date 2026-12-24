@@ -1,3 +1,5 @@
+#nullable disable
+using System;
 using Godot;
 
 namespace NoesisGodot;
@@ -8,6 +10,11 @@ namespace NoesisGodot;
 /// </summary>
 internal static class NoesisInputMapper
 {
+    private const float WheelUnitsPerPixel = 120f / 48f; // Noesis moves its content by 48 pixels for one notch of the mouse wheel
+
+    /// <summary>A Mac has Cmd and Option where the other systems have Ctrl. The tests turn this on to check it everywhere.</summary>
+    internal static bool HasMacKeyboard { get; set; } = OperatingSystem.IsMacOS();
+
     /// <returns>true if the event was forwarded (caller should AcceptEvent()).</returns>
     public static bool Forward(Noesis.View view, InputEvent e, float scale = 1f)
     {
@@ -78,28 +85,55 @@ internal static class NoesisInputMapper
                 view.TouchMove(p.X, p.Y, (ulong) drag.Index);
                 return true;
             }
+
+            case InputEventPanGesture pan:
+                Pan(view, pan, ToSurface(pan.Position, scale));
+                return true;
         }
 
         return false;
     }
 
+    /// <summary>Whether the player clicks or taps, and does not just turn the mouse wheel.</summary>
+    internal static bool IsPress(InputEvent e) => e switch
+    {
+        InputEventMouseButton button => button.Pressed && button.ButtonIndex is not (MouseButton.WheelUp or MouseButton.WheelDown or MouseButton.WheelLeft or MouseButton.WheelRight),
+        InputEventScreenTouch touch => touch.Pressed,
+        _ => false,
+    };
+
+    /// <summary>
+    /// Godot sends a touch also as a mouse event, and with 'emulate_touch_from_mouse' a mouse event also as a touch. Returns true for such a mouse
+    /// event. The UI must not get it, because a tap would open a drop-down and close it again.
+    /// </summary>
+    internal static bool IsAlsoTouch(InputEvent e) =>
+        (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } || e is InputEventMouseMotion motion && motion.ButtonMask.HasFlag(MouseButtonMask.Left)) &&
+        (e.Device == InputEvent.DeviceIdEmulation || Input.EmulateTouchFromMouse);
+
+    /// <summary>Scrolls with two fingers on a trackpad. macOS and Wayland report that as a gesture, the other systems as a mouse wheel.</summary>
+    internal static void Pan(Noesis.View view, InputEventPanGesture pan, Vector2I position)
+    {
+        ScrollVertically(view, position, -pan.Delta.Y * WheelUnitsPerPixel);
+        ScrollHorizontally(view, position, pan.Delta.X * WheelUnitsPerPixel);
+    }
+
     /// <summary>Forwards wheel buttons as standard 120-unit notches. Returns false for other mouse buttons.</summary>
     internal static bool ForwardWheel(Noesis.View view, InputEventMouseButton button, Vector2I position)
     {
-        int delta = WheelDelta(button);
+        float delta = WheelDelta(button);
         switch (button.ButtonIndex)
         {
             case MouseButton.WheelUp:
-                if (button.Pressed) view.MouseWheel(position.X, position.Y, delta);
+                if (button.Pressed) ScrollVertically(view, position, delta);
                 return true;
             case MouseButton.WheelDown:
-                if (button.Pressed) view.MouseWheel(position.X, position.Y, -delta);
+                if (button.Pressed) ScrollVertically(view, position, -delta);
                 return true;
             case MouseButton.WheelLeft:
-                if (button.Pressed) view.MouseHWheel(position.X, position.Y, -delta);
+                if (button.Pressed) ScrollHorizontally(view, position, -delta);
                 return true;
             case MouseButton.WheelRight:
-                if (button.Pressed) view.MouseHWheel(position.X, position.Y, delta);
+                if (button.Pressed) ScrollHorizontally(view, position, delta);
                 return true;
             default:
                 return false;
@@ -112,10 +146,24 @@ internal static class NoesisInputMapper
     internal static Vector2I ToSurface(Vector2 position, float scale) => (Vector2I) (position * scale).Floor();
 
     /// <summary>Standard 120-unit wheel notch, scaled by a precision-scroll factor.</summary>
-    private static int WheelDelta(InputEventMouseButton b)
+    private static float WheelDelta(InputEventMouseButton b) => 120f * (b.Factor > 0f ? b.Factor : 1f);
+
+    private static void ScrollVertically(Noesis.View view, Vector2I position, float units)
     {
-        float factor = b.Factor > 0f ? b.Factor : 1f;
-        return (int) (120f * factor);
+        if (Mathf.RoundToInt(units) is var delta and not 0)
+        {
+            view.MouseWheel(position.X, position.Y, delta);
+            view.Content.UpdateLayout(); // Noesis 3.2 scrolls once per layout, so of several steps in a frame it would do only one
+        }
+    }
+
+    private static void ScrollHorizontally(Noesis.View view, Vector2I position, float units)
+    {
+        if (Mathf.RoundToInt(units) is var delta and not 0)
+        {
+            view.MouseHWheel(position.X, position.Y, delta);
+            view.Content.UpdateLayout();
+        }
     }
 
     /// <summary>Noesis cursor request → Godot cursor shape. NOTE: 3.2 managed passes a Cursor object with a Type property; if your
@@ -155,6 +203,19 @@ internal static class NoesisInputMapper
         _ => Noesis.Key.None,
     };
 
+    /// <summary>
+    /// The shortcuts for text on a Mac, with the keys that Noesis has for them: Option moves the caret by words, Cmd moves it to the ends of the
+    /// line, and Cmd+Shift+Z brings back what Cmd+Z took away.
+    /// </summary>
+    public static (Noesis.Key Key, bool Ctrl, bool Shift) MapMacShortcut(Noesis.Key key, bool cmd, bool option, bool ctrl, bool shift) => key switch
+    {
+        Noesis.Key.Left when cmd => (Noesis.Key.Home, false, shift),
+        Noesis.Key.Right when cmd => (Noesis.Key.End, false, shift),
+        Noesis.Key.Z when cmd && shift => (Noesis.Key.Y, true, false),
+        Noesis.Key.Left or Noesis.Key.Right or Noesis.Key.Back or Noesis.Key.Delete when option => (key, true, shift),
+        _ => (key, cmd || ctrl, shift),
+    };
+
     public static Noesis.Key MapKey(Key key) => key switch
     {
         Key.Escape => Noesis.Key.Escape,
@@ -175,6 +236,7 @@ internal static class NoesisInputMapper
         Key.Pagedown => Noesis.Key.PageDown,
         Key.Shift => Noesis.Key.LeftShift,
         Key.Ctrl => Noesis.Key.LeftCtrl,
+        Key.Meta when HasMacKeyboard => Noesis.Key.LeftCtrl, // Cmd+C, Cmd+A and so on
         Key.Alt => Noesis.Key.LeftAlt,
         Key.Capslock => Noesis.Key.CapsLock,
         Key.Numlock => Noesis.Key.NumLock,

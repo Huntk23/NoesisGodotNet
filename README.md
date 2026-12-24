@@ -34,11 +34,13 @@ Godot 4.7 projects can use it too when they target `net10.0`; CI checks that it 
 
 1. Unzip a [release](https://github.com/Huntk23/NoesisGodotNet/releases) into the root of your Godot .NET project, or
    copy `addons/noesisgui/` there.
-2. In your project file, set `TargetFramework` to `net10.0` and add the packages and legacy RID support:
+2. In your project file, set `TargetFramework` to `net10.0` and add `UseRidGraph` and the packages. Keep
+   `EnableDynamicLoading`, which Godot has put there. Without it, the packages do not reach the game:
 
    ```xml
    <PropertyGroup>
      <TargetFramework>net10.0</TargetFramework>
+     <EnableDynamicLoading>true</EnableDynamicLoading>
      <UseRidGraph>true</UseRidGraph>
    </PropertyGroup>
 
@@ -84,7 +86,8 @@ view.ViewModel = new MainMenuViewModel();
 ```
 
 View models can use `INotifyPropertyChanged` and `ICommand` without depending on Godot types, so the same UI logic can
-run in Noesis Studio and ordinary .NET tests.
+run in Noesis Studio and ordinary .NET tests. Change what a page shows only on Godot's main thread. Your code is there
+again after an `await`, but not inside `Task.Run`.
 
 Set another `Xaml` file to change the page. The old page stays visible until the new one is drawn. The `ViewModel` stays
 too, so set it after `Xaml` if the new page has its own:
@@ -94,6 +97,20 @@ view.Xaml = "Options.xaml";
 view.ViewModel = new OptionsViewModel();
 ```
 
+If your code works with the XAML elements themselves, connect it with the signal `PageLoaded`. Every page has new elements,
+also after a hot reload and when the view returns to the scene tree, and each time the signal comes before the page is
+drawn:
+
+```csharp
+view.PageLoaded += () =>
+{
+    if (view.Root.FindName("Start") is Noesis.Button start)
+    {
+        start.Click += (_, _) => StartGame();
+    }
+};
+```
+
 Noesis starts with the first view. If your code creates controls or parses XAML before that, for example in an autoload,
 call `NoesisServer.EnsureInitialized()` first. A control that is created earlier crashes the game.
 
@@ -101,12 +118,45 @@ The default theme is `Theme/NoesisTheme.DarkBlue.xaml`. Change `noesis_gui/theme
 own resource dictionary, or an empty value to disable it. Text without a `FontFamily` uses the font of the theme, PT Root
 UI, on every platform.
 
+### Showing textures and viewports of the game
+
+XAML loads image files itself, for example `<Image Source="Icons/Sword.png" />`. `ToImageSource()` shows what is already
+in Godot: a loaded texture, a picture that your code draws, or a `SubViewport` with a minimap or a 3D character.
+
+```csharp
+public sealed class InventoryViewModel(Texture2D icon, SubViewport character)
+{
+    public Noesis.ImageSource Icon { get; } = icon.ToImageSource();
+    public Noesis.ImageSource Character { get; } = character.ToImageSource();
+}
+```
+
+```xml
+<Image Source="{Binding Icon}" Width="64" />
+<Image Source="{Binding Character}" />
+```
+
+- The image follows its texture. When your code updates an `ImageTexture`, moves the region of an `AtlasTexture` or resizes
+  the viewport, there is nothing else to do.
+- A `SubViewport` with the update mode **When Visible**, which is the default, renders while the player sees it in a view.
+  With the Compatibility renderer, it renders while any view is visible and a page has it.
+- Nothing is copied, with one exception: the Compatibility renderer copies a texture with transparency through the CPU
+  each time it changes. For a video, put the `VideoStreamPlayer` into a `SubViewport` and show that.
+- Turn on **Mipmaps > Generate** in the Import dock for a texture that is shown much smaller than it is.
+
 ### Sharing input with the game
 
 - Clicks, touches and wheel input on empty areas go through the view, to the controls behind it and to `_UnhandledInput`.
   As in WPF, an element without a `Background` is empty. Set `Background="Transparent"` to catch clicks there.
 - Keys and gamepad buttons that the UI does not use reach `_UnhandledInput`, even while a XAML control has the focus. Turn
   off `Focusable` on the node for a HUD that should never take the keyboard.
+- The D-pad and the left stick of a gamepad move the focus, and they go on while the player holds them. A `Slider` moves by
+  its `SmallChange` each time. As in WPF, that is only 0.1 unless you set it.
+- Text boxes work with the input method (IME) of the player, for example for Chinese, Japanese and Korean. As in WPF, a word
+  is already part of `Text` while the player composes it.
+- On a Mac, Cmd counts as Ctrl for the UI, in the shortcuts of text boxes and also in your own `KeyBinding`s.
+- In a paused game, a view stands still and takes no input, like any other node. Set its `ProcessMode` to `Always` or
+  `When Paused` for a pause menu. `Engine.TimeScale` does not change the speed of the UI.
 - The UI is rendered at the size it has on screen, so it stays sharp with the `canvas_items` stretch mode.
 - A view that leaves the scene tree frees its resources and loads its XAML again when it returns. It keeps its `ViewModel`,
   but not state that exists only in the XAML controls, such as text typed into an unbound text box.
@@ -177,7 +227,8 @@ Noesis are.
 ## Versioning
 
 From 1.0 on, the addon follows [semantic versioning](https://semver.org). An update within 1.x does not change or remove
-anything that is public: `NoesisView`, `NoesisView3D`, `NoesisServer`, `NoesisRenderingStatus` and the project settings.
+anything that is public: `NoesisView`, `NoesisView3D`, `NoesisServer`, `NoesisRenderingStatus`, `ToImageSource()` and the
+project settings.
 
 All other classes are `internal` and can change with every release. The addon is compiled into your own project, so the
 compiler does not stop your code from using them.
@@ -199,7 +250,6 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 - Testing on a real Mac
 - Custom pixel shaders
-- Input methods (IME), to type Chinese, Japanese and Korean in text boxes
 - Optional GDExtension core for non-.NET projects
 
 ## Licensing

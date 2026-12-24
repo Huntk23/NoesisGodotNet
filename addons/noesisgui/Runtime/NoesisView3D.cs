@@ -1,3 +1,4 @@
+#nullable disable
 using System;
 using Godot;
 
@@ -15,6 +16,14 @@ namespace NoesisGodot;
 [GlobalClass]
 public partial class NoesisView3D : StaticBody3D
 {
+    /// <summary>
+    /// Emitted for every new Root: when the view starts, when Xaml changes, after a reload, and when the view returns to the scene tree. Handlers
+    /// for the elements of the page belong here, because every page has new elements. It comes shortly after the page was loaded and before it is
+    /// drawn, so it is early enough to connect it in the _Ready of a parent node.
+    /// </summary>
+    [Signal]
+    public delegate void PageLoadedEventHandler();
+
     /// <summary>
     /// The XAML file to show: a full path such as "res://UI/MainMenu.xaml", or a path in 'noesis_gui/resources/root'. Set another one to change
     /// the page of a running view, and the ViewModel after it if the new page has its own. When the file cannot be loaded, the old page stays.
@@ -81,7 +90,7 @@ public partial class NoesisView3D : StaticBody3D
         }
     }
 
-    private static NoesisView3D _keyboardOwner;
+    private static NoesisView3D _keyboardOwner; // the panel that was clicked last
 
     private string _xaml = "";
     private Vector2 _panelSize = new(1.6f, 0.9f);
@@ -129,6 +138,8 @@ public partial class NoesisView3D : StaticBody3D
     /// <summary>The selected render backend and why it was selected.</summary>
     public NoesisRenderingStatus RenderingStatus => _host.RenderingStatus;
 
+    internal NoesisInputMethod InputMethod => _keys.InputMethod;
+
     public override void _Ready()
     {
         _meshInstance = new MeshInstance3D { Mesh = _mesh, Visible = false };
@@ -143,6 +154,8 @@ public partial class NoesisView3D : StaticBody3D
         // it when the mouse leaves the collider).
         MouseEntered += () => _hovered = true;
         MouseExited += OnMouseExited;
+        _host.StartRequested += ShowXaml;
+        _host.PageLoaded += () => EmitSignal(SignalName.PageLoaded);
         _host.CursorChanged += shape =>
         {
             if (_hovered)
@@ -171,6 +184,8 @@ public partial class NoesisView3D : StaticBody3D
             {
                 // GL-backed outputs use bottom-up row order; flip while sampling instead of copying rows on the CPU.
                 _material.SetShaderParameter(NoesisViewMaterial.Flipped, _host.OutputIsFlipped);
+                RenderingServer.FramePreDraw += ShowFirstFrame;
+                GetTree().ProcessFrame += ShowChangesInPause;
             }
         }
         else if (Xaml == "")
@@ -184,17 +199,7 @@ public partial class NoesisView3D : StaticBody3D
     }
 
     /// <summary>Reloads the XAML document and rebuilds the view, preserving the ViewModel.</summary>
-    public void ReloadXaml()
-    {
-        if (_host.IsValid)
-        {
-            _host.ReloadXaml();
-        }
-        else
-        {
-            ShowXaml(); // it could not start before
-        }
-    }
+    public void ReloadXaml() => _host.ReloadXaml();
 
     private void UpdateSize()
     {
@@ -219,15 +224,43 @@ public partial class NoesisView3D : StaticBody3D
 
     public override void _Process(double delta)
     {
-        if (!_host.IsValid)
+        NoesisHotReload.Pump(); // no-op outside editor runs
+        if (_host.IsValid)
         {
-            return;
+            ReleaseButtonsNoLongerPressed();
+            FollowFocus();
+            _keys.RepeatDirection(_host.View);
+            _host.AdvanceTime(delta);
+            ShowChanges();
+            UpdateInputMethod();
         }
+    }
 
-        ReleaseButtonsNoLongerPressed();
-        NoesisHotReload.Pump();
+    /// <summary>
+    /// A view can start after _Process, for example with a new scene. This is the last chance before Godot draws. Without it, the game would flash
+    /// through between two pages.
+    /// </summary>
+    private void ShowFirstFrame()
+    {
+        if (_host.DrawnFrames == 0)
+        {
+            ShowChanges();
+        }
+    }
 
-        if (_host.RenderFrame())
+    /// <summary>_Process does not run in a paused game. The time of the UI stands still then, but it shows changes, as Godot's controls do.</summary>
+    private void ShowChangesInPause()
+    {
+        if (!CanProcess() && IsVisibleInTree())
+        {
+            NoesisHotReload.Pump();
+            ShowChanges();
+        }
+    }
+
+    private void ShowChanges()
+    {
+        if (_host.RenderFrame(IsVisibleInTree()))
         {
             ShowPicture(_host.Texture);
         }
@@ -301,23 +334,35 @@ public partial class NoesisView3D : StaticBody3D
         }
     }
 
-    /// <summary>Keyboard and gamepad for the focused panel (neither is position-based, so they don't come through ray picking).</summary>
+    /// <summary>Keyboard and gamepad for the focused panel, and scrolling on a trackpad for the one under the mouse. Ray picking does not deliver these.</summary>
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (_keyboardOwner != this || !_host.IsValid)
+        if (!_host.IsValid)
         {
             return;
         }
 
         Viewport viewport = GetViewport(); // before the UI can close the panel, for example with Escape
-        if (_keys.Forward(_host.View, @event))
+        if (@event is InputEventPanGesture pan)
+        {
+            if (_hovered)
+            {
+                NoesisInputMapper.Pan(_host.View, pan, _lastPointerPosition);
+                viewport.SetInputAsHandled();
+            }
+        }
+        else if (HasKeyboard && _keys.Forward(_host.View, @event))
         {
             viewport.SetInputAsHandled();
         }
     }
 
+    /// <summary>The panel that was clicked last gets the keys, unless one of these has the focus.</summary>
+    private bool HasKeyboard => _keyboardOwner == this && GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit or NoesisView);
+
     private void GrabKeyboard()
     {
+        GetViewport().GuiReleaseFocus(); // a control with the focus would get the keys first
         if (_keyboardOwner == this)
         {
             return;
@@ -325,12 +370,59 @@ public partial class NoesisView3D : StaticBody3D
 
         if (GodotObject.IsInstanceValid(_keyboardOwner))
         {
-            _keyboardOwner._host.Deactivate();
-            _keyboardOwner._keys.Reset();
+            _keyboardOwner.LoseKeyboard();
         }
 
         _keyboardOwner = this;
         _host.Activate();
+    }
+
+    private void LoseKeyboard()
+    {
+        _host.Deactivate();
+        _keys.Reset();
+    }
+
+    /// <summary>Stops the caret while a text field of the game has the focus, so that only one blinks: where the typed text goes.</summary>
+    private void FollowFocus()
+    {
+        if (HasKeyboard && !_host.IsActive)
+        {
+            _host.Activate();
+        }
+        else if (!HasKeyboard && _host.IsActive)
+        {
+            LoseKeyboard();
+        }
+    }
+
+    private void ShowComposedWord()
+    {
+        if (_host.IsValid)
+        {
+            _keys.InputMethod.UpdateWord(_host.View);
+        }
+    }
+
+    private void UpdateInputMethod()
+    {
+        if (!_host.IsValid)
+        {
+            return;
+        }
+
+        if (_keys.InputMethod.FindLine(_host.View, HasKeyboard) is { } line && GetViewport().GetCamera3D() is { } camera)
+        {
+            Vector2 start = camera.UnprojectPosition(PixelsToWorld(line.Position));
+            Vector2 end = camera.UnprojectPosition(PixelsToWorld(line.End));
+            _keys.InputMethod.Open(GetViewport(), new Rect2(start, end - start).Abs());
+        }
+    }
+
+    private Vector3 PixelsToWorld(Vector2 pixels)
+    {
+        Vector2 local = (pixels / _pixelSize - new Vector2(0.5f, 0.5f)) * PanelSize;
+        return ToGlobal(new Vector3(local.X, -local.Y, 0f));
     }
 
     private Vector2I WorldToPixels(Vector3 worldPosition)
@@ -384,6 +476,12 @@ public partial class NoesisView3D : StaticBody3D
 
     public override void _Notification(int what)
     {
+        _keys.InputMethod.Notify(what);
+        if (what == MainLoop.NotificationOsImeUpdate)
+        {
+            CallDeferred(MethodName.ShowComposedWord); // the event handlers of the UI cannot add or remove nodes during a notification
+        }
+
         // From now on, no input arrives here. Deferred, because the cause can be an event handler of the UI in the middle of a click.
         bool hidden = what == NotificationVisibilityChanged && !IsVisibleInTree();
         if (hidden || what == NotificationWMWindowFocusOut || what == NotificationPaused || what == NotificationDisabled)
@@ -432,9 +530,15 @@ public partial class NoesisView3D : StaticBody3D
             _keyboardOwner = null;
         }
 
+        if (_host.IsValid)
+        {
+            RenderingServer.FramePreDraw -= ShowFirstFrame;
+            GetTree().ProcessFrame -= ShowChangesInPause;
+        }
+
         _capturedMouseButtons = CapturedMouseButtons.None; // without a release, because that would click the button under the mouse
-        _host.Dispose();
         _keys.Reset();
+        _host.Dispose();
         ShowPicture(null);
     }
 }

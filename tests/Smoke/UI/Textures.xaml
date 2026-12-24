@@ -1,0 +1,8 @@
+<!-- TextureRunner.cs checks the colors of these images. Each is a texture of the game. -->
+<Canvas xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#FF808080">
+  <Image Source="{Binding Drawing}" Width="40" Height="40" />
+  <Image Source="{Binding Part}" Canvas.Left="50" Stretch="None" />
+  <Image Source="{Binding SmallPhoto}" Canvas.Top="50" Width="8" Height="8" />
+  <Image Source="{Binding SmallIcon}" Canvas.Left="50" Canvas.Top="50" Width="8" Height="8" />
+  <Image x:Name="Preview" Source="{Binding Preview}" Canvas.Left="100" Stretch="None" />
+</Canvas>

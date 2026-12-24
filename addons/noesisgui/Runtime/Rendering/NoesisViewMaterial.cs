@@ -1,4 +1,5 @@
-using System.Collections.Generic;
+#nullable disable
+using System.Collections.Concurrent;
 using Godot;
 
 namespace NoesisGodot;
@@ -65,20 +66,13 @@ internal static class NoesisViewMaterial
         }
         """;
 
-    private static readonly Dictionary<string, Shader> Shaders = []; // shared, because Godot compiles every shader object on its own
+    // Shared, because Godot compiles every shader object on its own. Games can create views on several threads, when they load scenes.
+    private static readonly ConcurrentDictionary<string, Shader> Shaders = new();
 
     public static ShaderMaterial CreateForCanvas() => Create(CanvasCode);
 
     public static ShaderMaterial CreateForPanel(bool unshaded, bool doubleSided) =>
         Create(PanelCode.Replace("{MODES}", (doubleSided ? "cull_disabled" : "cull_back") + (unshaded ? ", unshaded" : "")));
 
-    private static ShaderMaterial Create(string code)
-    {
-        if (!Shaders.TryGetValue(code, out Shader shader))
-        {
-            Shaders[code] = shader = new Shader { Code = code };
-        }
-
-        return new ShaderMaterial { Shader = shader };
-    }
+    private static ShaderMaterial Create(string code) => new() { Shader = Shaders.GetOrAdd(code, static newCode => new Shader { Code = newCode }) };
 }

@@ -1,3 +1,4 @@
+#nullable disable
 #if TOOLS
 using Godot;
 using Godot.Collections;
@@ -27,8 +28,8 @@ internal partial class XamlImportPlugin : EditorImportPlugin
 
     public override Error _Import(string sourceFile, string savePath, Dictionary options, Array<string> platformVariants, Array<string> genFiles)
     {
-        string source = FileAccess.GetFileAsString(sourceFile);
-        Error readError = FileAccess.GetOpenError();
+        string source = Godot.FileAccess.GetFileAsString(sourceFile);
+        Error readError = Godot.FileAccess.GetOpenError();
         if (readError != Error.Ok && string.IsNullOrEmpty(source))
         {
             return readError;

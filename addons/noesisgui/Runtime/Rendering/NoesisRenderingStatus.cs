@@ -1,3 +1,4 @@
+#nullable disable
 namespace NoesisGodot;
 
 /// <summary>The render backend selected for a hosted Noesis view.</summary>

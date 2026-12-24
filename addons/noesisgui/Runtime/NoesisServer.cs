@@ -1,3 +1,4 @@
+#nullable disable
 #if !NET10_0_OR_GREATER
 #error NoesisGodotNet needs .NET 10. Set TargetFramework to net10.0 in your project file.
 #endif
@@ -137,6 +138,30 @@ public static class NoesisServer
         }
 
         NoesisHotReload.Start(_xamlProvider);
+        Callable.From(ListenForQuit).CallDeferred(); // this can be another thread, or too early for the scene tree
+    }
+
+    private static void ListenForQuit()
+    {
+        if (Engine.GetMainLoop() is SceneTree tree)
+        {
+            tree.Root.TreeExiting += WaitForBackgroundTasks;
+        }
+    }
+
+    /// <summary>
+    /// Godot 4.8 never ends when tasks are still waiting for a free thread while it closes (https://github.com/godotengine/godot/issues/126038).
+    /// It compiles shaders in such tasks, also the ones of the views, so this happens to players who quit soon after the start. The task here is
+    /// the last one, so nothing waits any more when it is done.
+    /// </summary>
+    private static void WaitForBackgroundTasks()
+    {
+        long task = WorkerThreadPool.AddTask(new Callable(Engine.Singleton, Engine.MethodName.GetFramesDrawn)); // does nothing
+        ulong timeLimit = Time.GetTicksMsec() + 10_000; // a task of the game can occupy the thread forever
+        while (!WorkerThreadPool.IsTaskCompleted(task) && Time.GetTicksMsec() < timeLimit)
+        {
+            OS.DelayMsec(1);
+        }
     }
 
     /// <summary>

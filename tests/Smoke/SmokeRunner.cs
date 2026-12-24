@@ -26,8 +26,11 @@ public partial class SmokeRunner : TestScene
     public override void _EnterTree()
     {
         base._EnterTree();
-        ProjectSettings.SetSetting("noesis_gui/resources/root", ResourceRoot);
-        Directory.CreateDirectory(ProjectSettings.GlobalizePath(ResourceRoot));
+        if (OS.HasFeature("editor"))
+        {
+            ProjectSettings.SetSetting("noesis_gui/resources/root", ResourceRoot);
+            Directory.CreateDirectory(ProjectSettings.GlobalizePath(ResourceRoot));
+        }
     }
 
     protected override async Task RunAsync()
@@ -49,7 +52,7 @@ public partial class SmokeRunner : TestScene
 
         Require(view.View != null, "Noesis view was not created.");
         Require(view.Root != null, "XAML root was not loaded.");
-        Require(view.Texture != null, "Initial frame did not produce a Godot texture.");
+        Require(view.Host.DrawnFrames > 0, "The initial frame was not drawn.");
         RequireTextureSize(view, InitialSize, "initial render");
         RequireReadyRenderingStatus(view, "initial render");
         RequireIntendedTransferMode(view);
@@ -95,8 +98,22 @@ public partial class SmokeRunner : TestScene
         view.Free();
         Require(!IsInstanceValid(view), "Godot node was not freed.");
 
+        if (DisplayServer.GetName() != "headless")
+        {
+            await CheckFirstFrameAsync();
+        }
+
         await CheckClosingOtherViewsAsync();
-        await CheckHotReloadAsync();
+        if (OS.HasFeature("editor"))
+        {
+            await CheckHotReloadAsync();
+        }
+
+        // The game must close although most of these tasks are still waiting for a free thread then. Otherwise this run never ends.
+        for (var index = 0; index < 20; index++)
+        {
+            WorkerThreadPool.AddTask(Callable.From(() => OS.DelayMsec(50)));
+        }
     }
 
     /// <summary>Noesis makes the first folder of a full path lower case.</summary>
@@ -112,25 +129,32 @@ public partial class SmokeRunner : TestScene
         NoesisView view = AddView("EmptyView");
         view.Root.Visibility = Noesis.Visibility.Hidden;
         await WaitForFrames(2);
-        Require(view.Texture != null, "An empty UI did not produce a texture.");
+        Require(view.Host.DrawnFrames > 0, "An empty UI was not drawn.");
         view.Free();
     }
 
-    /// <summary>Exported games have only the imported XAML files. All of them must load, whenever the garbage collector runs.</summary>
+    /// <summary>
+    /// Exported games have only the imported XAML files. All of them must load, and stay loaded. When the garbage collector frees one while another
+    /// one loads, Godot fails with "Could not create C# script", and a page is missing.
+    /// </summary>
     private static void CheckImportedXaml()
     {
         const string folder = "res://tests/Smoke/UI";
-        string[] files = DirAccess.GetFilesAt(folder).Where(file => file.EndsWith(".xaml")).ToArray();
+        string[] files = DirAccess.GetFilesAt(folder).Select(file => file.TrimSuffix(".import")).Where(file => file.EndsWith(".xaml")).Distinct().ToArray();
         Require(files.Length > 1, $"There are {files.Length} XAML files in {folder}.");
         var provider = new GodotXamlProvider();
-        for (var round = 1; round <= 20; round++)
+        foreach (string file in files)
         {
-            foreach (string file in files)
-            {
-                Require(provider.OpenImported($"{folder}/{file}") is { Length: > 0 }, $"The imported {file} did not load in round {round}.");
-                GC.Collect();
-            }
+            Require(provider.OpenImported($"{folder}/{file}") is { Length: > 0 }, $"The imported {file} did not load.");
         }
+
+        // Always wait after a collection. If another one starts while the objects of this one are still being freed, Godot sometimes damages the
+        // memory of .NET (https://github.com/godotengine/godot/issues/125385).
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        string[] freed = files.Where(file => !ResourceLoader.HasCached($"{folder}/{file}")).ToArray();
+        Require(freed.Length == 0, $"The garbage collector freed these imported files: {string.Join(", ", freed)}");
+        GC.KeepAlive(provider);
     }
 
     /// <summary>A static UI must not be drawn again and again, and a change must still show up.</summary>
@@ -214,6 +238,25 @@ public partial class SmokeRunner : TestScene
         }
     }
 
+    /// <summary>
+    /// The first picture on the screen must show the page, also when the view starts after _Process, like in a new scene. Otherwise the game would
+    /// flash through between two pages.
+    /// </summary>
+    private async Task CheckFirstFrameAsync()
+    {
+        await ToSignal(GetTree().CreateTimer(0.01), SceneTreeTimer.SignalName.Timeout); // timers run after _Process
+        NoesisView view = AddView("LateView");
+        var panel = new NoesisView3D { Name = "LatePanel", Xaml = view.Xaml };
+        AddChild(panel);
+        Require(await WaitForDrawnFrames(1), "Godot did not draw a new view.");
+        Require(view.Host.DrawnFrames > 0, "A view was not drawn in its first frame.");
+        Color color = GetViewport().GetTexture().GetImage().GetPixel(8, 8);
+        Require(Math.Abs(color.G8 - 0x24) <= 2 && Math.Abs(color.B8 - 0x36) <= 2, $"The first frame of a view has the color #{color.ToHtml(false)} instead of #142436.");
+        Require(panel.GetChild<MeshInstance3D>(0).Visible, "The first frame of a 3D panel is empty.");
+        view.Free();
+        panel.Free();
+    }
+
     /// <summary>Closing a view must not touch the GPU resources of the views that stay open.</summary>
     private async Task CheckClosingOtherViewsAsync()
     {
@@ -255,7 +298,21 @@ public partial class SmokeRunner : TestScene
             AddChild(views[source]);
         }
 
+        // A page can also have an error when the game starts.
+        File.WriteAllText($"{folder}/Broken.xaml", $"<Broken {namespaces} />");
+        var broken = new NoesisView { Xaml = "Broken.xaml" };
+        AddChild(broken);
+        string errors = string.Join(' ', TakeErrors("Broken.xaml"));
+        Require(broken.Root == null && errors.Contains("failed to load 'Broken.xaml': Broken.xaml(1,1): Unknown element"), $"A page with an unknown element logged '{errors}'.");
+        File.WriteAllText($"{folder}/Broken.xaml", $"<StillBroken {namespaces} />");
+        await WaitUntilAsync(() => ShowsError(broken));
+        Require(ShowsError(broken), "A page that still has an error after it was saved does not show the error.");
+        TakeErrors("Broken.xaml");
+        File.Copy($"{folder}/Page0.xaml", $"{folder}/Broken.xaml", true);
+        views["Style.xaml, in a page that had an error,"] = broken;
+
         await RequireWidthAsync(100);
+        Require(!ShowsError(broken), "The page that had an error still shows it after it was corrected.");
         SaveStyle(200);
         await RequireWidthAsync(200);
         foreach (NoesisView view in views.Values)
@@ -270,18 +327,24 @@ public partial class SmokeRunner : TestScene
 
         async Task RequireWidthAsync(float width)
         {
-            for (var tries = 0; tries < 50 && views.Values.Any(view => GetWidth(view) != width); tries++)
-            {
-                await ToSignal(GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
-            }
-
+            await WaitUntilAsync(() => views.Values.All(view => GetWidth(view) == width));
             foreach ((string source, NoesisView view) in views)
             {
                 Require(GetWidth(view) == width, $"The view with the style '{source}' has the width {GetWidth(view)} instead of {width}.");
             }
         }
 
+        async Task WaitUntilAsync(Func<bool> condition)
+        {
+            for (var tries = 0; tries < 50 && !condition(); tries++)
+            {
+                await ToSignal(GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
+            }
+        }
+
         static float? GetWidth(NoesisView view) => (view.Root?.FindName("Box") as Noesis.Border)?.ActualWidth;
+
+        static bool ShowsError(NoesisView view) => view.GetChildren().OfType<Label>().Any(label => label.Visible);
     }
 
     private NoesisView AddView(string name)

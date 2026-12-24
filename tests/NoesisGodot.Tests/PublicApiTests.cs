@@ -27,6 +27,9 @@ public sealed class PublicApiTests
         NoesisServer : System.Object
           Boolean IsInitialized { get; }
           Void EnsureInitialized()
+        NoesisTextureExtensions : System.Object
+          Noesis.ImageSource ToImageSource(Godot.SubViewport)
+          Noesis.ImageSource ToImageSource(Godot.Texture2D)
         NoesisView : Godot.TextureRect
           Boolean AlwaysRender { get; set; }
           Boolean Focusable { get; set; }
@@ -38,6 +41,7 @@ public sealed class PublicApiTests
           Void .ctor()
           Void ReloadXaml()
           Void RequestRedraw()
+          event PageLoaded()
         NoesisView3D : Godot.StaticBody3D
           Boolean DoubleSided { get; set; }
           Boolean Unshaded { get; set; }
@@ -50,13 +54,14 @@ public sealed class PublicApiTests
           System.String Xaml { get; set; }
           Void .ctor()
           Void ReloadXaml()
+          event PageLoaded()
         """;
 
     [Fact]
     public void PublicApi_DoesNotChangeByAccident()
     {
         string actual = string.Join('\n', typeof(NoesisView).Assembly.GetExportedTypes()
-            .Where(type => type.Namespace == nameof(NoesisGodot) && !IsGenerated(type))
+            .Where(type => type.Namespace == nameof(NoesisGodot) && !IsGenerated(type) && !type.IsSubclassOf(typeof(Delegate)))
             .OrderBy(type => type.Name, StringComparer.Ordinal)
             .SelectMany(Describe));
 
@@ -76,9 +81,12 @@ public sealed class PublicApiTests
         return members.Select(member => $"  {member}").Prepend($"{type.Name} : {type.BaseType}");
     }
 
-    private static string Describe(MemberInfo member) => member is PropertyInfo property
-        ? $"{property} {{ {(IsVisible(property.GetMethod) ? "get; " : "")}{(IsVisible(property.SetMethod) ? "set; " : "")}}}"
-        : member.ToString()!;
+    private static string Describe(MemberInfo member) => member switch
+    {
+        PropertyInfo property => $"{property} {{ {(IsVisible(property.GetMethod) ? "get; " : "")}{(IsVisible(property.SetMethod) ? "set; " : "")}}}",
+        EventInfo @event => $"event {@event.Name}({string.Join<Type>(", ", @event.EventHandlerType!.GetMethod("Invoke")!.GetParameters().Select(parameter => parameter.ParameterType))})",
+        _ => member.ToString()!,
+    };
 
     /// <summary>Whether a game can use the member, and the class of Godot or .NET that it extends does not have it already.</summary>
     private static bool IsVisible(MemberInfo? member) => member switch
@@ -86,9 +94,12 @@ public sealed class PublicApiTests
         PropertyInfo property => IsVisible(property.GetMethod) || IsVisible(property.SetMethod),
         EventInfo @event => IsVisible(@event.AddMethod),
         FieldInfo field => field.IsPublic || field.IsFamily || field.IsFamilyOrAssembly,
-        MethodBase method => (method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly) && !IsOverride(method),
+        MethodBase method => (method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly) && !IsOverride(method) && !IsGenerated(method),
         _ => false,
     };
+
+    /// <summary>Godot adds such a method for every signal.</summary>
+    private static bool IsGenerated(MethodBase method) => method.Name.StartsWith("EmitSignal", StringComparison.Ordinal);
 
     private static bool IsOverride(MethodBase method) => method is MethodInfo info && info.GetBaseDefinition() != info;
 

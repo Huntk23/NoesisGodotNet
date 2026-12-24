@@ -1,3 +1,4 @@
+#nullable disable
 using Godot;
 
 namespace NoesisGodot;
@@ -14,6 +15,14 @@ namespace NoesisGodot;
 [GlobalClass]
 public partial class NoesisView : TextureRect
 {
+    /// <summary>
+    /// Emitted for every new Root: when the view starts, when Xaml changes, after a reload, and when the view returns to the scene tree. Handlers
+    /// for the elements of the page belong here, because every page has new elements. It comes shortly after the page was loaded and before it is
+    /// drawn, so it is early enough to connect it in the _Ready of a parent node.
+    /// </summary>
+    [Signal]
+    public delegate void PageLoadedEventHandler();
+
     /// <summary>
     /// The XAML file to show: a full path such as "res://UI/MainMenu.xaml", or a path in 'noesis_gui/resources/root'. Set another one to change
     /// the page of a running view, and the ViewModel after it if the new page has its own. When the file cannot be loaded, the old page stays.
@@ -86,6 +95,8 @@ public partial class NoesisView : TextureRect
 
     internal NoesisViewHost Host => _host;
 
+    internal NoesisInputMethod InputMethod => _keys.InputMethod;
+
     /// <summary>Creates a view. It loads its XAML when it enters the scene tree.</summary>
     public NoesisView()
     {
@@ -122,8 +133,9 @@ public partial class NoesisView : TextureRect
         FocusExited += _keys.Reset;
         MouseExited += OnMouseExited;
         _host.CursorChanged += shape => MouseDefaultCursorShape = shape;
+        _host.StartRequested += ShowXaml;
         _host.ReloadFailed += ShowReloadError;
-        _host.ReloadSucceeded += HideReloadError;
+        _host.PageLoaded += OnPageLoaded;
 
         ShowXaml();
     }
@@ -161,6 +173,7 @@ public partial class NoesisView : TextureRect
             return;
         }
 
+        Texture = _host.Texture;
         // GL-backed outputs use bottom-up row order; flip while sampling instead of copying rows on the CPU.
         FlipV = _host.OutputIsFlipped;
         if (HasFocus())
@@ -169,6 +182,14 @@ public partial class NoesisView : TextureRect
         }
 
         _redrawRequested = true;
+        RenderingServer.FramePreDraw += ShowFirstFrame;
+        GetTree().ProcessFrame += ShowChangesInPause;
+    }
+
+    private void OnPageLoaded()
+    {
+        HideReloadError();
+        EmitSignal(SignalName.PageLoaded);
     }
 
     private void ShowReloadError(string message)
@@ -196,7 +217,7 @@ public partial class NoesisView : TextureRect
             _errorOverlay.GrowVertical = GrowDirection.Begin;
         }
 
-        _errorOverlay.Text = $"XAML error in '{Xaml}' (showing last good view):\n{message}";
+        _errorOverlay.Text = $"XAML error in '{Xaml}'{(_host.IsValid ? " (showing last good view)" : "")}:\n{message}";
         _errorOverlay.Visible = true;
     }
 
@@ -210,13 +231,40 @@ public partial class NoesisView : TextureRect
 
     public override void _Process(double delta)
     {
-        if (!_host.IsValid)
-        {
-            return;
-        }
-
         NoesisHotReload.Pump(); // no-op outside editor runs
+        _redrawRequested |= _keys.RepeatDirection(_host.View);
+        if (_host.IsValid)
+        {
+            _host.AdvanceTime(delta);
+            ShowChanges();
+            UpdateInputMethod();
+        }
+    }
 
+    /// <summary>
+    /// A view can start after _Process, for example with a new scene. This is the last chance before Godot draws. Without it, the game would flash
+    /// through between two pages.
+    /// </summary>
+    private void ShowFirstFrame()
+    {
+        if (_host.DrawnFrames == 0)
+        {
+            ShowChanges();
+        }
+    }
+
+    /// <summary>_Process does not run in a paused game. The time of the UI stands still then, but it shows changes, as Godot's controls do.</summary>
+    private void ShowChangesInPause()
+    {
+        if (!CanProcess() && IsVisibleInTree())
+        {
+            NoesisHotReload.Pump();
+            ShowChanges();
+        }
+    }
+
+    private void ShowChanges()
+    {
         if (!Mathf.IsEqualApprox(GetPixelScale(), _scale))
         {
             UpdateSurface();
@@ -225,15 +273,11 @@ public partial class NoesisView : TextureRect
         UpdateMaterial();
         if (!AlwaysRender && !_redrawRequested && !_host.HasPendingFrame)
         {
-            return; // time is absolute (since _Ready), so animations stay coherent on resume
+            return; // the time goes on, so the next update brings animations to where they should be
         }
 
         _redrawRequested = false;
-
-        if (_host.RenderFrame())
-        {
-            Texture = _host.Texture; // cheap if unchanged
-        }
+        _host.RenderFrame(IsVisibleInTree());
     }
 
     /// <summary>Render one frame on the next _Process, even when AlwaysRender is off or the UI did not change.</summary>
@@ -244,22 +288,17 @@ public partial class NoesisView : TextureRect
     }
 
     /// <summary>Reloads the XAML document and rebuilds the view, preserving the ViewModel.</summary>
-    public void ReloadXaml()
-    {
-        if (_host.IsValid)
-        {
-            _host.ReloadXaml();
-        }
-        else
-        {
-            ShowXaml(); // it could not start before
-        }
-    }
+    public void ReloadXaml() => _host.ReloadXaml();
 
     #region Input
 
     public override void _GuiInput(InputEvent @event)
     {
+        if (_host.IsValid && FocusMode != FocusModeEnum.None && NoesisInputMapper.IsPress(@event))
+        {
+            GrabFocus(); // for the keys that follow. Before the press, because Noesis can lose a quick tap when it is activated during the tap
+        }
+
         if (!_host.IsValid)
         {
             return;
@@ -267,17 +306,12 @@ public partial class NoesisView : TextureRect
 
         // Gamepad events come through here as well, before Godot moves the focus to a neighbouring control.
         Viewport viewport = GetViewport();
-        bool handled = _keys.Forward(_host.View, @event) || NoesisInputMapper.Forward(_host.View, @event, _scale);
+        bool handled = NoesisInputMapper.IsAlsoTouch(@event) || _keys.Forward(_host.View, @event) || NoesisInputMapper.Forward(_host.View, @event, _scale);
         _redrawRequested = true;
         if (handled)
         {
             AcceptEvent();
             viewport.SetInputAsHandled(); // AcceptEvent() does nothing when the UI has just closed this view, for example with Escape
-        }
-
-        if (@event is InputEventMouseButton { Pressed: true } && FocusMode != FocusModeEnum.None && IsInsideTree())
-        {
-            GrabFocus(); // route subsequent keyboard input here
         }
     }
 
@@ -286,11 +320,35 @@ public partial class NoesisView : TextureRect
 
     public override void _Notification(int what)
     {
+        _keys.InputMethod.Notify(what);
+        if (what == MainLoop.NotificationOsImeUpdate)
+        {
+            CallDeferred(MethodName.ShowComposedWord); // the event handlers of the UI cannot add or remove nodes during a notification
+        }
+
         // From now on, no input arrives here. Deferred, because the cause can be an event handler of the UI in the middle of a click.
         bool hidden = what == NotificationVisibilityChanged && !IsVisibleInTree();
         if (hidden || what == NotificationWMWindowFocusOut || what == NotificationPaused || what == NotificationDisabled)
         {
             CallDeferred(MethodName.CancelInput);
+        }
+    }
+
+    private void ShowComposedWord()
+    {
+        if (_host.IsValid)
+        {
+            _keys.InputMethod.UpdateWord(_host.View);
+            _redrawRequested = true;
+        }
+    }
+
+    private void UpdateInputMethod()
+    {
+        if (_host.IsValid && _keys.InputMethod.FindLine(_host.View, HasFocus()) is { } line)
+        {
+            var area = new Rect2(line.Position / _scale, line.Size / _scale);
+            _keys.InputMethod.Open(GetViewport(), GetGlobalTransformWithCanvas() * area);
         }
     }
 
@@ -350,8 +408,14 @@ public partial class NoesisView : TextureRect
 
     private void StopView()
     {
-        _host.Dispose();
+        if (_host.IsValid)
+        {
+            RenderingServer.FramePreDraw -= ShowFirstFrame;
+            GetTree().ProcessFrame -= ShowChangesInPause;
+        }
+
         _keys.Reset();
+        _host.Dispose();
         Texture = null;
         HideReloadError();
     }
