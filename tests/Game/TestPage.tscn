@@ -1,0 +1,66 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://TestPage.cs" id="1_page"]
+[ext_resource type="Script" path="res://addons/noesisgui/Runtime/NoesisView.cs" id="2_view"]
+[ext_resource type="Script" path="res://addons/noesisgui/Runtime/NoesisView3D.cs" id="3_panel"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMaterial"]
+
+[sub_resource type="Sky" id="Sky"]
+sky_material = SubResource("SkyMaterial")
+
+[sub_resource type="Environment" id="Environment"]
+background_mode = 2
+sky = SubResource("Sky")
+
+[sub_resource type="StandardMaterial3D" id="CubeMaterial"]
+albedo_color = Color(0.95, 0.55, 0.2, 1)
+
+[sub_resource type="BoxMesh" id="Cube"]
+material = SubResource("CubeMaterial")
+
+[node name="TestPage" type="Node3D"]
+script = ExtResource("1_page")
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 3, 0)
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+fov = 60.0
+
+[node name="Panel" type="StaticBody3D" parent="."]
+transform = Transform3D(0.94, 0, -0.342, 0, 1, 0, 0.342, 0, 0.94, 0.72, -0.52, 0)
+script = ExtResource("3_panel")
+Xaml = "Panel.xaml"
+PanelSize = Vector2(1.5, 0.8)
+
+[node name="CubeViewport" type="SubViewport" parent="."]
+transparent_bg = true
+own_world_3d = true
+size = Vector2i(320, 320)
+
+[node name="Camera" type="Camera3D" parent="CubeViewport"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2.2)
+fov = 50.0
+
+[node name="Sun" type="DirectionalLight3D" parent="CubeViewport"]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 3, 0)
+
+[node name="Cube" type="MeshInstance3D" parent="CubeViewport"]
+mesh = SubResource("Cube")
+
+[node name="WithoutPage" type="Label" parent="."]
+offset_left = 40.0
+offset_top = 40.0
+text = "The page of this test did not load."
+
+[node name="View" type="TextureRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("2_view")
+Xaml = "TestPage.xaml"

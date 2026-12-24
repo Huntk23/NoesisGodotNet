@@ -26,8 +26,11 @@ public partial class SmokeRunner : TestScene
     public override void _EnterTree()
     {
         base._EnterTree();
-        ProjectSettings.SetSetting("noesis_gui/resources/root", ResourceRoot);
-        Directory.CreateDirectory(ProjectSettings.GlobalizePath(ResourceRoot));
+        if (OS.HasFeature("editor"))
+        {
+            ProjectSettings.SetSetting("noesis_gui/resources/root", ResourceRoot);
+            Directory.CreateDirectory(ProjectSettings.GlobalizePath(ResourceRoot));
+        }
     }
 
     protected override async Task RunAsync()
@@ -101,7 +104,10 @@ public partial class SmokeRunner : TestScene
         }
 
         await CheckClosingOtherViewsAsync();
-        await CheckHotReloadAsync();
+        if (OS.HasFeature("editor"))
+        {
+            await CheckHotReloadAsync();
+        }
     }
 
     /// <summary>Noesis makes the first folder of a full path lower case.</summary>
@@ -125,7 +131,7 @@ public partial class SmokeRunner : TestScene
     private static void CheckImportedXaml()
     {
         const string folder = "res://tests/Smoke/UI";
-        string[] files = DirAccess.GetFilesAt(folder).Where(file => file.EndsWith(".xaml")).ToArray();
+        string[] files = DirAccess.GetFilesAt(folder).Select(file => file.TrimSuffix(".import")).Where(file => file.EndsWith(".xaml")).Distinct().ToArray();
         Require(files.Length > 1, $"There are {files.Length} XAML files in {folder}.");
         var provider = new GodotXamlProvider();
         for (var round = 1; round <= 20; round++)
