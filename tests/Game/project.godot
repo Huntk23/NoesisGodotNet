@@ -12,6 +12,7 @@ config_version=5
 
 config/name="NoesisGodotNet Test"
 run/main_scene="res://Main.tscn"
+run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.8", "C#")
 
 [display]

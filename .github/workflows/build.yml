@@ -91,12 +91,13 @@ jobs:
             noesis_theme: 4.0.1
             export: true
           # GitHub has few Macs with Apple Silicon. A second job for them often gets none in time and is cancelled, so this one also runs
-          # the unit tests.
+          # the unit tests. The exported game starts more often than on the others, because nobody tests on a Mac by hand yet.
           - name: macOS, Metal
             os: macos-15
             arguments: --rendering-driver metal
             unit_tests: true
             export: true
+            rounds: 5
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -204,6 +205,7 @@ jobs:
         run: >
           ./scripts/Test-ExportedGame.ps1 -Godot $env:GODOT -OutputDirectory $env:RUNNER_TEMP/export
           -NoesisVersion '${{ matrix.noesis }}' -NoesisThemeVersion '${{ matrix.noesis_theme }}' -RenderingArguments '${{ matrix.arguments }}'
+          -Rounds ${{ matrix.rounds || 3 }}
 
       # A virtual computer has no gamepad, touch screen or trackpad. For these, a person starts the game on a real one.
       - name: Keep the game for tests by hand
