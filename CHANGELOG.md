@@ -55,6 +55,9 @@
 - UI animations have the right speed in videos of Godot's Movie Maker mode
 - A click on a 3D panel takes the keyboard from the Godot control that has it.
   Before, what the player typed for the panel still went into that control
+- When a text field or the 2D UI takes the focus from a 3D panel, the caret of
+  the panel stops blinking. The panel also no longer gets the keys that the UI
+  does not use
 - A 3D panel can close itself with a click or a key without an error in the log
 - Closing a 3D panel while a mouse button is down no longer clicks the button
   under the mouse

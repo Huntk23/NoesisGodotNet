@@ -937,6 +937,13 @@ public partial class ViewInputRunner : TestScene
         edit.GrabFocus();
         await WaitForFrames(1);
         Check(!panel.InputMethod.IsOpen, "The input method stayed on for the 3D panel after a text field had taken the focus.");
+        Check(!input.IsKeyboardFocused, "The caret of the 3D panel still blinks after a text field has taken the focus.");
+        edit.ReleaseFocus();
+        await WaitForFrames(1);
+        Check(input.IsKeyboardFocused, "The 3D panel did not get the keyboard back after a text field had lost the focus.");
+        _view.GrabFocus();
+        await TypeAsync("x"); // the UI does not use this key
+        Check(input.Text == "textni" && !input.IsKeyboardFocused, $"Typing while the UI had the focus gave '{input.Text}' on the 3D panel.");
 
         var scroller = (Noesis.ScrollViewer) panel.Root.FindName("Scroller");
         panel._InputEvent(null, new InputEventMouseMotion(), ToWorld(new Vector2(760f, 50f)), Vector3.Back, 0);

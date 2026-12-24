@@ -89,7 +89,7 @@ public partial class NoesisView3D : StaticBody3D
         }
     }
 
-    private static NoesisView3D _keyboardOwner;
+    private static NoesisView3D _keyboardOwner; // the panel that was clicked last
 
     private string _xaml = "";
     private Vector2 _panelSize = new(1.6f, 0.9f);
@@ -227,6 +227,7 @@ public partial class NoesisView3D : StaticBody3D
         if (_host.IsValid)
         {
             ReleaseButtonsNoLongerPressed();
+            FollowFocus();
             _host.AdvanceTime(delta);
             ShowChanges();
             UpdateInputMethod();
@@ -348,11 +349,14 @@ public partial class NoesisView3D : StaticBody3D
                 viewport.SetInputAsHandled();
             }
         }
-        else if (_keyboardOwner == this && _keys.Forward(_host.View, @event))
+        else if (HasKeyboard && _keys.Forward(_host.View, @event))
         {
             viewport.SetInputAsHandled();
         }
     }
+
+    /// <summary>The panel that was clicked last gets the keys, unless one of these has the focus.</summary>
+    private bool HasKeyboard => _keyboardOwner == this && GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit or NoesisView);
 
     private void GrabKeyboard()
     {
@@ -364,12 +368,30 @@ public partial class NoesisView3D : StaticBody3D
 
         if (GodotObject.IsInstanceValid(_keyboardOwner))
         {
-            _keyboardOwner._host.Deactivate();
-            _keyboardOwner._keys.Reset();
+            _keyboardOwner.LoseKeyboard();
         }
 
         _keyboardOwner = this;
         _host.Activate();
+    }
+
+    private void LoseKeyboard()
+    {
+        _host.Deactivate();
+        _keys.Reset();
+    }
+
+    /// <summary>Stops the caret while a text field of the game has the focus, so that only one blinks: where the typed text goes.</summary>
+    private void FollowFocus()
+    {
+        if (HasKeyboard && !_host.IsActive)
+        {
+            _host.Activate();
+        }
+        else if (!HasKeyboard && _host.IsActive)
+        {
+            LoseKeyboard();
+        }
     }
 
     private void ShowComposedWord()
@@ -387,9 +409,7 @@ public partial class NoesisView3D : StaticBody3D
             return;
         }
 
-        // These get the keys before the panel does.
-        bool hasKeyboard = _keyboardOwner == this && GetViewport().GuiGetFocusOwner() is not (LineEdit or TextEdit or NoesisView);
-        if (_keys.InputMethod.FindLine(_host.View, hasKeyboard) is { } line && GetViewport().GetCamera3D() is { } camera)
+        if (_keys.InputMethod.FindLine(_host.View, HasKeyboard) is { } line && GetViewport().GetCamera3D() is { } camera)
         {
             Vector2 start = camera.UnprojectPosition(PixelsToWorld(line.Position));
             Vector2 end = camera.UnprojectPosition(PixelsToWorld(line.End));

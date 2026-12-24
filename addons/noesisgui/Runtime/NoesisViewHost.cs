@@ -32,6 +32,9 @@ internal sealed class NoesisViewHost : IDisposable
 
     public bool IsValid => View != null && _backend != null;
 
+    /// <summary>Whether typed text goes to this view.</summary>
+    public bool IsActive { get; private set; }
+
     private INoesisRenderBackend _backend;
     private Vector2I _size;
     private Vector2I _drawnSize;
@@ -43,7 +46,6 @@ internal sealed class NoesisViewHost : IDisposable
     private bool _viewModelIsWaiting; // the next frame gives it to the page
     private string _ownerName = "";
     private Control.CursorShape _cursor = Control.CursorShape.Arrow;
-    private bool _isActive;
     private bool _isNewPage; // PageLoaded was not raised for it yet
     private bool _hasChanges; // the texture does not show the current state of the view
 
@@ -141,7 +143,7 @@ internal sealed class NoesisViewHost : IDisposable
             selectedStatus = backendResult.Status;
             InitializeRenderer(view, backend);
             rendererInitialized = true;
-            if (_isActive)
+            if (IsActive)
             {
                 view.Activate();
             }
@@ -299,13 +301,13 @@ internal sealed class NoesisViewHost : IDisposable
     /// <summary>Activation drives focus visuals (caret blink, active selection).</summary>
     public void Activate()
     {
-        _isActive = true;
+        IsActive = true;
         View?.Activate();
     }
 
     public void Deactivate()
     {
-        _isActive = false;
+        IsActive = false;
         View?.Deactivate();
     }
 
@@ -316,7 +318,7 @@ internal sealed class NoesisViewHost : IDisposable
     internal void CancelInput()
     {
         View?.Deactivate();
-        if (_isActive)
+        if (IsActive)
         {
             View?.Activate();
         }
@@ -363,7 +365,7 @@ internal sealed class NoesisViewHost : IDisposable
             newView = CreateView(newRoot);
             InitializeRenderer(newView, _backend);
             rendererInitialized = true;
-            if (_isActive)
+            if (IsActive)
             {
                 newView.Activate();
             }
@@ -413,7 +415,7 @@ internal sealed class NoesisViewHost : IDisposable
         Root = null;
         DrawnFrames = 0;
         NotifyCursor(Control.CursorShape.Arrow);
-        _isActive = false;
+        IsActive = false;
         RenderingStatus = NoesisRenderingStatus.NotInitialized;
     }
 
