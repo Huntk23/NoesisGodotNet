@@ -17,6 +17,9 @@
   holds an imported XAML file
 - The README lists all project settings, and every public member has a
   description
+- The signal `PageLoaded` of both views tells the game about every new page, also
+  after a hot reload and when the view returns to the scene tree. Event handlers
+  for XAML elements that were added just once stopped working then
 - `Xaml` changes the page of a running view. The old page stays visible until
   the new one is drawn, and the `ViewModel` stays as well. If the new page has
   its own, set it after `Xaml`. Before, nothing happened until the view entered

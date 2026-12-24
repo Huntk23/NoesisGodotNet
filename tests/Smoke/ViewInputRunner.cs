@@ -51,6 +51,7 @@ public partial class ViewInputRunner : TestScene
         await CheckClosingFromTheUiAsync();
         await CheckClosingWithInputAsync();
         await CheckChangingPropertiesAsync();
+        await CheckPageLoadedAsync();
         await CheckPanelAsync();
         await CheckChangingPanelPropertiesAsync();
         await CheckTypingIntoPanelAsync();
@@ -643,6 +644,59 @@ public partial class ViewInputRunner : TestScene
         _view.Focusable = true;
         _view.GrabFocus();
         Check(_view.HasFocus(), "The view cannot take the focus after Focusable = true.");
+    }
+
+    /// <summary>Games connect the elements of a page when it was loaded, so every page has to be reported, and only once.</summary>
+    private async Task CheckPageLoadedAsync()
+    {
+        var view = new NoesisView { Xaml = Xaml, ViewModel = "from the last page" };
+        var roots = new List<Noesis.FrameworkElement>();
+        object viewModelAtFirst = null;
+        _viewport.AddChild(view);
+        view.PageLoaded += () => // after the start, like a parent in its _Ready
+        {
+            roots.Add(view.Root);
+            viewModelAtFirst = view.Root.DataContext;
+            view.ViewModel = "from the handler";
+        };
+        Check(roots.Count == 0, "The page was reported before the code that creates the view was done.");
+        await WaitForFrames(2);
+        CheckReported(1, "The first page");
+
+        view.Xaml = OtherXaml;
+        view.Xaml = Xaml;
+        view._Process(0.01); // draws the page
+        CheckReported(2, "The last of two pages");
+        Check(viewModelAtFirst == null && view.Root.DataContext is "from the handler", $"The new page had the view model '{viewModelAtFirst}' before it was reported, and then '{view.Root.DataContext}'.");
+        view.ReloadXaml();
+        await WaitForFrames(2);
+        CheckReported(3, "A page that was loaded again");
+        view.Xaml = "res://tests/Smoke/UI/Missing.xaml";
+        TakeErrors("Missing.xaml");
+        view.Xaml = "";
+        await WaitForFrames(2);
+        CheckReported(3, "A page that is missing, then none");
+        view.Xaml = Xaml;
+        _viewport.RemoveChild(view);
+        await WaitForFrames(2);
+        CheckReported(3, "A page that was closed at once");
+        _viewport.AddChild(view);
+        await WaitForFrames(2);
+        CheckReported(4, "The page of a view that came back into the scene tree");
+        view.Free();
+
+        var panel = new NoesisView3D { Xaml = Xaml };
+        AddChild(panel);
+        int reported = 0;
+        panel.PageLoaded += () => reported++;
+        await WaitForFrames(2);
+        panel.Xaml = OtherXaml;
+        await WaitForFrames(2);
+        Check(reported == 2, $"Two pages of a 3D panel were reported {reported} times.");
+        panel.Free();
+        return;
+
+        void CheckReported(int count, string what) => Check(roots.Count == count && (view.Root == null || roots[^1] == view.Root), $"{what}: {roots.Count} pages were reported so far instead of {count}.");
     }
 
     private async Task CheckPanelAsync()

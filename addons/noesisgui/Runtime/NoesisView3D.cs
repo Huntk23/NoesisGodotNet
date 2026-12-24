@@ -16,6 +16,14 @@ namespace NoesisGodot;
 public partial class NoesisView3D : StaticBody3D
 {
     /// <summary>
+    /// Emitted for every new Root: when the view starts, when Xaml changes, after a reload, and when the view returns to the scene tree. Handlers
+    /// for the elements of the page belong here, because every page has new elements. It comes shortly after the page was loaded and before it is
+    /// drawn, so it is early enough to connect it in the _Ready of a parent node.
+    /// </summary>
+    [Signal]
+    public delegate void PageLoadedEventHandler();
+
+    /// <summary>
     /// The XAML file to show: a full path such as "res://UI/MainMenu.xaml", or a path in 'noesis_gui/resources/root'. Set another one to change
     /// the page of a running view, and the ViewModel after it if the new page has its own. When the file cannot be loaded, the old page stays.
     /// </summary>
@@ -146,6 +154,7 @@ public partial class NoesisView3D : StaticBody3D
         MouseEntered += () => _hovered = true;
         MouseExited += OnMouseExited;
         _host.StartRequested += ShowXaml;
+        _host.PageLoaded += () => EmitSignal(SignalName.PageLoaded);
         _host.CursorChanged += shape =>
         {
             if (_hovered)

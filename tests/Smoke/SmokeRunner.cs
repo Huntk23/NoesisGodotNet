@@ -285,10 +285,15 @@ public partial class SmokeRunner : TestScene
         AddChild(broken);
         string errors = string.Join(' ', TakeErrors("Broken.xaml"));
         Require(broken.Root == null && errors.Contains("failed to load 'Broken.xaml': Broken.xaml(1,1): Unknown element"), $"A page with an unknown element logged '{errors}'.");
+        File.WriteAllText($"{folder}/Broken.xaml", $"<StillBroken {namespaces} />");
+        await WaitUntilAsync(() => ShowsError(broken));
+        Require(ShowsError(broken), "A page that still has an error after it was saved does not show the error.");
+        TakeErrors("Broken.xaml");
         File.Copy($"{folder}/Page0.xaml", $"{folder}/Broken.xaml", true);
         views["Style.xaml, in a page that had an error,"] = broken;
 
         await RequireWidthAsync(100);
+        Require(!ShowsError(broken), "The page that had an error still shows it after it was corrected.");
         SaveStyle(200);
         await RequireWidthAsync(200);
         foreach (NoesisView view in views.Values)
@@ -303,18 +308,24 @@ public partial class SmokeRunner : TestScene
 
         async Task RequireWidthAsync(float width)
         {
-            for (var tries = 0; tries < 50 && views.Values.Any(view => GetWidth(view) != width); tries++)
-            {
-                await ToSignal(GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
-            }
-
+            await WaitUntilAsync(() => views.Values.All(view => GetWidth(view) == width));
             foreach ((string source, NoesisView view) in views)
             {
                 Require(GetWidth(view) == width, $"The view with the style '{source}' has the width {GetWidth(view)} instead of {width}.");
             }
         }
 
+        async Task WaitUntilAsync(Func<bool> condition)
+        {
+            for (var tries = 0; tries < 50 && !condition(); tries++)
+            {
+                await ToSignal(GetTree().CreateTimer(0.1), SceneTreeTimer.SignalName.Timeout);
+            }
+        }
+
         static float? GetWidth(NoesisView view) => (view.Root?.FindName("Box") as Noesis.Border)?.ActualWidth;
+
+        static bool ShowsError(NoesisView view) => view.GetChildren().OfType<Label>().Any(label => label.Visible);
     }
 
     private NoesisView AddView(string name)

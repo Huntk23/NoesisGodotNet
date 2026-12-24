@@ -44,6 +44,7 @@ internal sealed class NoesisViewHost : IDisposable
     private string _ownerName = "";
     private Control.CursorShape _cursor = Control.CursorShape.Arrow;
     private bool _isActive;
+    private bool _isNewPage; // PageLoaded was not raised for it yet
     private bool _hasChanges; // the texture does not show the current state of the view
 
     private static readonly bool RecordsMovie = OS.HasFeature("movie"); // Godot's Movie Maker mode
@@ -66,8 +67,11 @@ internal sealed class NoesisViewHost : IDisposable
     /// <summary>Raised when a hot-reload attempt fails to parse (the last good view stays up).</summary>
     public event Action<string> ReloadFailed;
 
-    /// <summary>Raised after a successful XAML hot-reload.</summary>
-    public event Action ReloadSucceeded;
+    /// <summary>
+    /// Raised once for every new Root, before the page is drawn. Not at once, so that the code that creates the view or changes the page can add
+    /// its handlers and set the ViewModel.
+    /// </summary>
+    public event Action PageLoaded;
 
     /// <summary>Raised by ReloadXaml() when the view could not start before, for example because the file had an error.</summary>
     public event Action StartRequested;
@@ -164,6 +168,7 @@ internal sealed class NoesisViewHost : IDisposable
         _backend = backend;
         _drawnSize = _size;
         _hasChanges = true;
+        AnnouncePage();
         return true;
     }
 
@@ -188,6 +193,7 @@ internal sealed class NoesisViewHost : IDisposable
     /// <param name="isVisible">Whether the player sees the view. The viewports of the game in a hidden view do not have to render.</param>
     public bool RenderFrame(bool isVisible = true)
     {
+        ReportNewPage();
         if (!IsValid)
         {
             return false;
@@ -378,8 +384,23 @@ internal sealed class NoesisViewHost : IDisposable
         _hasChanges = true;
         NotifyCursor(Control.CursorShape.Arrow); // a new view starts with it, but reports only changes
         TryShutdownRenderer(previousView, _backend, "previous view shutdown after reload");
-        ReloadSucceeded?.Invoke();
+        AnnouncePage();
         return null;
+    }
+
+    private void AnnouncePage()
+    {
+        _isNewPage = true;
+        Callable.From(ReportNewPage).CallDeferred();
+    }
+
+    private void ReportNewPage()
+    {
+        if (_isNewPage && IsValid)
+        {
+            _isNewPage = false;
+            PageLoaded?.Invoke();
+        }
     }
 
     public void Dispose()

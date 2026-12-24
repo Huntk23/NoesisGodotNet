@@ -95,6 +95,20 @@ view.Xaml = "Options.xaml";
 view.ViewModel = new OptionsViewModel();
 ```
 
+If your code works with the XAML elements themselves, connect it with the signal `PageLoaded`. Every page has new elements,
+also after a hot reload and when the view returns to the scene tree, and each time the signal comes before the page is
+drawn:
+
+```csharp
+view.PageLoaded += () =>
+{
+    if (view.Root.FindName("Start") is Noesis.Button start)
+    {
+        start.Click += (_, _) => StartGame();
+    }
+};
+```
+
 Noesis starts with the first view. If your code creates controls or parses XAML before that, for example in an autoload,
 call `NoesisServer.EnsureInitialized()` first. A control that is created earlier crashes the game.
 
