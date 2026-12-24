@@ -45,6 +45,7 @@ public partial class ViewInputRunner : TestScene
         await CheckMissingReleaseAsync("The UI paused the game", () => GetTree().Paused = true, () => GetTree().Paused = false, true);
         await CheckGamepadAsync();
         await CheckScaleAsync();
+        await CheckPauseAsync();
         await CheckReturningToTheTreeAsync();
         await CheckClosingFromTheUiAsync();
         await CheckClosingWithInputAsync();
@@ -324,6 +325,62 @@ public partial class ViewInputRunner : TestScene
         Check(_clicksBehind == before + 1, "At scale 2, a click on an empty area did not reach the control behind the view.");
     }
 
+    /// <summary>
+    /// In a paused game the UI stands still, and then it goes on where it was. It still shows changes, or a button that pauses the game would look
+    /// pressed until the end of the pause.
+    /// </summary>
+    private async Task CheckPauseAsync()
+    {
+        (NoesisView view, NoesisView3D panel) = AddViews();
+        CreateFadeOut(view.Root, 10).Begin(view.Root);
+        CreateFadeOut(panel.Root, 10).Begin(panel.Root);
+        await WaitForFrames(3);
+        GetTree().Paused = true;
+        await WaitForFrames(2);
+        long drawnFrames = view.Host.DrawnFrames;
+        float viewOpacity = view.Root.Opacity;
+        float panelOpacity = panel.Root.Opacity;
+        ((Noesis.Panel) view.Root).Background = Noesis.Brushes.Red;
+        (NoesisView lateView, NoesisView3D latePanel) = AddViews();
+        await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
+        Check(view.Host.DrawnFrames > drawnFrames, "The view does not show a change in a paused game.");
+        Check(lateView.Texture != null, "A view that starts in a paused game stays empty.");
+        Check(latePanel.GetChild<MeshInstance3D>(0).Visible, "A 3D panel that starts in a paused game stays empty.");
+
+        GetTree().Paused = false;
+        ulong resumed = Time.GetTicksMsec();
+        await WaitForFrames(3);
+        float seconds = (Time.GetTicksMsec() - resumed) / 1000f;
+        CheckFading("The view", (viewOpacity - view.Root.Opacity) * 10, seconds);
+        CheckFading("The 3D panel", (panelOpacity - panel.Root.Opacity) * 10, seconds);
+        foreach (Node node in new Node[] { view, panel, lateView, latePanel })
+        {
+            node.Free();
+        }
+    }
+
+    private (NoesisView View, NoesisView3D Panel) AddViews()
+    {
+        var view = new NoesisView { Xaml = OtherXaml, Size = new Vector2(100, 100) };
+        var panel = new NoesisView3D { Xaml = OtherXaml };
+        AddChild(view);
+        AddChild(panel);
+        return (view, panel);
+    }
+
+    private void CheckFading(string what, float animated, float seconds) =>
+        Check(animated > 0 && animated < seconds + 0.01f, $"{what} went on {seconds:F2} seconds ago after a pause, but its animation is {animated:F2} seconds further.");
+
+    private static Noesis.Storyboard CreateFadeOut(Noesis.FrameworkElement element, double seconds)
+    {
+        var fadeOut = new Noesis.DoubleAnimation { From = 1f, To = 0f, Duration = new Noesis.Duration(TimeSpan.FromSeconds(seconds)) };
+        Noesis.Storyboard.SetTarget(fadeOut, element);
+        Noesis.Storyboard.SetTargetProperty(fadeOut, new Noesis.PropertyPath(Noesis.UIElement.OpacityProperty));
+        var storyboard = new Noesis.Storyboard();
+        storyboard.Children.Add(fadeOut);
+        return storyboard;
+    }
+
     private async Task CheckReturningToTheTreeAsync()
     {
         Node parent = _view.GetParent();
@@ -349,11 +406,7 @@ public partial class ViewInputRunner : TestScene
         NoesisView closing = _view;
         NoesisRenderBackendKind backend = closing.RenderingStatus.Backend;
         Node parent = closing.GetParent();
-        var fadeOut = new Noesis.DoubleAnimation { To = 0f, Duration = new Noesis.Duration(TimeSpan.FromMilliseconds(20)) };
-        Noesis.Storyboard.SetTarget(fadeOut, closing.Root);
-        Noesis.Storyboard.SetTargetProperty(fadeOut, new Noesis.PropertyPath(Noesis.UIElement.OpacityProperty));
-        var storyboard = new Noesis.Storyboard();
-        storyboard.Children.Add(fadeOut);
+        Noesis.Storyboard storyboard = CreateFadeOut(closing.Root, 0.02);
         storyboard.Completed += (_, _) =>
         {
             parent.RemoveChild(closing);

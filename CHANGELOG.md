@@ -25,6 +25,12 @@
   blank until its next frame, so it disappeared during such an animation
 - The game no longer gets the key or gamepad button with which a UI closes
   itself. With Escape, for example, the menu could open again at once
+- A paused view stands still, and after the pause it goes on where it was. Its
+  animations jumped ahead before, so a message could be gone at once
+- A view shows changes while the game is paused. A button that paused the game
+  looked pressed for the whole pause, and a view that was opened in a paused
+  game stayed empty
+- UI animations have the right speed in videos of Godot's Movie Maker mode
 - A 3D panel can close itself with a click or a key without an error in the log
 - Closing a 3D panel while a mouse button is down no longer clicks the button
   under the mouse

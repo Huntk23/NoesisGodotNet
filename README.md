@@ -84,7 +84,8 @@ view.ViewModel = new MainMenuViewModel();
 ```
 
 View models can use `INotifyPropertyChanged` and `ICommand` without depending on Godot types, so the same UI logic can
-run in Noesis Studio and ordinary .NET tests.
+run in Noesis Studio and ordinary .NET tests. Change what a page shows only on Godot's main thread. Your code is there
+again after an `await`, but not inside `Task.Run`.
 
 Set another `Xaml` file to change the page. The old page stays visible until the new one is drawn. The `ViewModel` stays
 too, so set it after `Xaml` if the new page has its own:
@@ -107,6 +108,8 @@ UI, on every platform.
   As in WPF, an element without a `Background` is empty. Set `Background="Transparent"` to catch clicks there.
 - Keys and gamepad buttons that the UI does not use reach `_UnhandledInput`, even while a XAML control has the focus. Turn
   off `Focusable` on the node for a HUD that should never take the keyboard.
+- In a paused game, a view stands still and takes no input, like any other node. Set its `ProcessMode` to `Always` or
+  `When Paused` for a pause menu. `Engine.TimeScale` does not change the speed of the UI.
 - The UI is rendered at the size it has on screen, so it stays sharp with the `canvas_items` stretch mode.
 - A view that leaves the scene tree frees its resources and loads its XAML again when it returns. It keeps its `ViewModel`,
   but not state that exists only in the XAML controls, such as text typed into an unbound text box.

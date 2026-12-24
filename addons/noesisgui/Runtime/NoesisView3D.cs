@@ -171,6 +171,7 @@ public partial class NoesisView3D : StaticBody3D
             {
                 // GL-backed outputs use bottom-up row order; flip while sampling instead of copying rows on the CPU.
                 _material.SetShaderParameter(NoesisViewMaterial.Flipped, _host.OutputIsFlipped);
+                GetTree().ProcessFrame += ShowChangesInPause;
             }
         }
         else if (Xaml == "")
@@ -219,14 +220,26 @@ public partial class NoesisView3D : StaticBody3D
 
     public override void _Process(double delta)
     {
-        if (!_host.IsValid)
+        if (_host.IsValid)
         {
-            return;
+            ReleaseButtonsNoLongerPressed();
+            _host.AdvanceTime(delta);
+            ShowChanges();
         }
+    }
 
-        ReleaseButtonsNoLongerPressed();
+    /// <summary>_Process does not run in a paused game. The time of the UI stands still then, but it shows changes, as Godot's controls do.</summary>
+    private void ShowChangesInPause()
+    {
+        if (!CanProcess() && IsVisibleInTree())
+        {
+            ShowChanges();
+        }
+    }
+
+    private void ShowChanges()
+    {
         NoesisHotReload.Pump();
-
         if (_host.RenderFrame())
         {
             ShowPicture(_host.Texture);
@@ -430,6 +443,11 @@ public partial class NoesisView3D : StaticBody3D
         if (_keyboardOwner == this)
         {
             _keyboardOwner = null;
+        }
+
+        if (_host.IsValid)
+        {
+            GetTree().ProcessFrame -= ShowChangesInPause;
         }
 
         _capturedMouseButtons = CapturedMouseButtons.None; // without a release, because that would click the button under the mouse

@@ -36,13 +36,17 @@ internal sealed class NoesisViewHost : IDisposable
     private Vector2I _size;
     private Vector2I _drawnSize;
     private float _scale = 1f;
-    private ulong _startTicksMs;
+    private double _seconds; // how long the UI has been running
+    private ulong _lastTicks;
+    private ulong _lastFrame;
     private object _viewModel;
     private bool _viewModelIsWaiting; // the next frame gives it to the page
     private string _ownerName = "";
     private Control.CursorShape _cursor = Control.CursorShape.Arrow;
     private bool _isActive;
     private bool _hasChanges; // the texture does not show the current state of the view
+
+    private static readonly bool RecordsMovie = OS.HasFeature("movie"); // Godot's Movie Maker mode
 
     /// <summary>WPF-style DataContext for the root element. Can be set before Init.</summary>
     public object ViewModel
@@ -155,10 +159,26 @@ internal sealed class NoesisViewHost : IDisposable
         View = view;
         _backend = backend;
         _drawnSize = _size;
-        _startTicksMs = Time.GetTicksMsec();
         _hasChanges = true;
         NoesisHotReload.Register(this);
         return true;
+    }
+
+    /// <summary>
+    /// Call this in every _Process. The UI runs in real time, also in slow motion, but it stands still while its node does not process, for
+    /// example in a paused game.
+    /// </summary>
+    public void AdvanceTime(double delta)
+    {
+        ulong frame = Engine.GetProcessFrames();
+        ulong ticks = Time.GetTicksUsec();
+        if (frame == _lastFrame + 1)
+        {
+            _seconds += RecordsMovie ? delta : (ticks - _lastTicks) / 1_000_000.0; // drawing a movie takes longer than showing it
+        }
+
+        _lastFrame = frame;
+        _lastTicks = ticks;
     }
 
     /// <summary>Ticks the view and, when something changed, renders one frame into Texture. Returns false if there is no frame to show.</summary>
@@ -176,7 +196,7 @@ internal sealed class NoesisViewHost : IDisposable
 
         Noesis.View view = View;
         Vector2I size = _size;
-        _backend.Update(view, (Time.GetTicksMsec() - _startTicksMs) / 1000.0);
+        _backend.Update(view, _seconds);
         if (view == View) // an event handler in the UI can close or reload the view
         {
             DrawChanges(size);

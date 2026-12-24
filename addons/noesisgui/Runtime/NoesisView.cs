@@ -169,6 +169,7 @@ public partial class NoesisView : TextureRect
         }
 
         _redrawRequested = true;
+        GetTree().ProcessFrame += ShowChangesInPause;
     }
 
     private void ShowReloadError(string message)
@@ -210,11 +211,24 @@ public partial class NoesisView : TextureRect
 
     public override void _Process(double delta)
     {
-        if (!_host.IsValid)
+        if (_host.IsValid)
         {
-            return;
+            _host.AdvanceTime(delta);
+            ShowChanges();
         }
+    }
 
+    /// <summary>_Process does not run in a paused game. The time of the UI stands still then, but it shows changes, as Godot's controls do.</summary>
+    private void ShowChangesInPause()
+    {
+        if (!CanProcess() && IsVisibleInTree())
+        {
+            ShowChanges();
+        }
+    }
+
+    private void ShowChanges()
+    {
         NoesisHotReload.Pump(); // no-op outside editor runs
 
         if (!Mathf.IsEqualApprox(GetPixelScale(), _scale))
@@ -225,7 +239,7 @@ public partial class NoesisView : TextureRect
         UpdateMaterial();
         if (!AlwaysRender && !_redrawRequested && !_host.HasPendingFrame)
         {
-            return; // time is absolute (since _Ready), so animations stay coherent on resume
+            return; // the time goes on, so the next update brings animations to where they should be
         }
 
         _redrawRequested = false;
@@ -350,6 +364,11 @@ public partial class NoesisView : TextureRect
 
     private void StopView()
     {
+        if (_host.IsValid)
+        {
+            GetTree().ProcessFrame -= ShowChangesInPause;
+        }
+
         _host.Dispose();
         _keys.Reset();
         Texture = null;
