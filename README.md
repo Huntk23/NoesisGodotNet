@@ -34,11 +34,13 @@ Godot 4.7 projects can use it too when they target `net10.0`; CI checks that it 
 
 1. Unzip a [release](https://github.com/Huntk23/NoesisGodotNet/releases) into the root of your Godot .NET project, or
    copy `addons/noesisgui/` there.
-2. In your project file, set `TargetFramework` to `net10.0` and add the packages and legacy RID support:
+2. In your project file, set `TargetFramework` to `net10.0` and add `UseRidGraph` and the packages. Keep
+   `EnableDynamicLoading`, which Godot has put there. Without it, the packages do not reach the game:
 
    ```xml
    <PropertyGroup>
      <TargetFramework>net10.0</TargetFramework>
+     <EnableDynamicLoading>true</EnableDynamicLoading>
      <UseRidGraph>true</UseRidGraph>
    </PropertyGroup>
 
