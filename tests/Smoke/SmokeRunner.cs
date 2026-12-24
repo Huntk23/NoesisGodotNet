@@ -108,6 +108,12 @@ public partial class SmokeRunner : TestScene
         {
             await CheckHotReloadAsync();
         }
+
+        // The game must close although most of these tasks are still waiting for a free thread then. Otherwise this run never ends.
+        for (var index = 0; index < 20; index++)
+        {
+            WorkerThreadPool.AddTask(Callable.From(() => OS.DelayMsec(50)));
+        }
     }
 
     /// <summary>Noesis makes the first folder of a full path lower case.</summary>

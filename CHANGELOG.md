@@ -82,6 +82,8 @@ as well.
 - Closing a 3D panel while a mouse button is down no longer clicks the button
   under the mouse
 - Hot reload also brings up a page that had an error when the game started
+- A game closes even if the player quits soon after the start. Before, it could
+  freeze, because Godot waits forever when shaders still have to be compiled
 - On Linux, the UI starts even if other programs use up all file watchers. Only
   hot reload does not work then. Before, the first view stayed empty
 - The error for a page that cannot be loaded names the reason. It always said
